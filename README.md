@@ -21,7 +21,7 @@
   <img alt="Kaoly Hackathon 2026" src="https://img.shields.io/badge/Kaoly%20Hackathon-Paris%2C%2019%20Dec%202026-5b667a">
 </p>
 
-> **🔴 Live demo: <https://monday-joy.vercel.app>**
+> **🔴 Live demo: <https://monday-joy.vercel.app>**<br>
 > 🧭 Walkthrough: [try it in 60 seconds](#3-try-it-in-60-seconds) · 📊 [The problem in Brévane's numbers](#1-the-problem-in-brévanes-own-data) · 🤖 [AI workflow](#5-ai-workflow)
 
 Built in 7 hours at the **Kaoly Hackathon** (Paris, 19 Dec 2026) by **Team 28, Monday Morning Joy**: Adnane Errazine & Kseniia Ilchenko.
