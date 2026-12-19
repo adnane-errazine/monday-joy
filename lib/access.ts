@@ -7,7 +7,7 @@ import { DEMO_PIN, usesDemoPin } from "./tracking";
 
 // Demonstration: the sign-in screen accepts any identifier and any code, and nothing is stored in the browser.
 // An unknown identifier opens this real customer of the exports.
-export const DEMO_CUSTOMER = "CLI-18457";
+export const DEMO_CUSTOMER = "CLI-14306"; // Claire Julien, Le Bistrot Sakura: a visit waiting for a part, quotes to accept
 
 export function customerCode(customerId: string): string {
   const secret = process.env.TRACKING_SECRET;

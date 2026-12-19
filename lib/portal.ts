@@ -26,7 +26,7 @@ export async function customerPortal(customerId: string) {
     db().from("equipment").select("id, type, brand, model, location").eq("customer_id", customerId).order("type"),
     db().from("jobs").select(JOB_COLUMNS).eq("customer_id", customerId).order("planned_date", { nullsFirst: true }),
     db().from("quotes").select("id, subject, sent_on, amount_ht").eq("customer_id", customerId).eq("status", "sans_reponse").order("sent_on", { ascending: false }),
-    db().from("drafts").select("id, job_id, total_ht, total_ttc, lines, created_at").eq("customer_id", customerId).eq("kind", "quote").eq("status", "approved"),
+    db().from("drafts").select("id, kind, job_id, total_ht, total_ttc, lines, created_at").eq("customer_id", customerId).eq("status", "approved"),
     db().from("invoices").select("id, invoice_date, due_date, amount_ttc").eq("customer_id", customerId).is("paid_on", null).order("due_date"),
     db().from("visits").select("id, visit_date, type, result").eq("customer_id", customerId).not("visit_date", "is", null).order("visit_date", { ascending: false }).limit(3),
     decided("quote_accepted"),
@@ -46,7 +46,7 @@ export async function customerPortal(customerId: string) {
   const due = new Set(leak.machines.map((m) => m.id));
 
   const offers: PortalQuote[] = [
-    ...(drafts.data ?? []).map((d) => ({
+    ...(drafts.data ?? []).filter((d) => d.kind === "quote").map((d) => ({
       id: String(d.id), source: "app" as const, subject: (d.lines as { label: string }[] | null)?.map((l) => l.label).join(", ") || "Devis suite à intervention",
       sent_on: String(d.created_at).slice(0, 10), amount_ht: Number(d.total_ht), amount_ttc: Number(d.total_ttc), accepted_at: accepted.get(String(d.id))?.at ?? null, job_id: d.job_id as string,
     })),
@@ -62,7 +62,11 @@ export async function customerPortal(customerId: string) {
     plan, promise: plan ? COVERAGE[plan].promise : null,
     interventions,
     offers,
-    invoices: (invoices.data ?? []).map((i) => ({ id: i.id as string, invoice_date: i.invoice_date as string, due_date: i.due_date as string, amount_ttc: Number(i.amount_ttc ?? 0), late: days(i.due_date as string, TODAY) })) as PortalInvoice[],
+    invoices: [
+      // Invoices approved in the app today, due in 30 days.
+      ...(drafts.data ?? []).filter((d) => d.kind === "invoice").map((d) => ({ id: `F-${d.id}`, invoice_date: String(d.created_at).slice(0, 10), due_date: new Date(Date.parse(String(d.created_at)) + 30 * 86_400_000).toISOString().slice(0, 10), amount_ttc: Number(d.total_ttc), late: 0 })),
+      ...(invoices.data ?? []).map((i) => ({ id: i.id as string, invoice_date: i.invoice_date as string, due_date: i.due_date as string, amount_ttc: Number(i.amount_ttc ?? 0), late: days(i.due_date as string, TODAY) })),
+    ] as PortalInvoice[],
     machines: (machines.data ?? []).map((m) => ({ id: m.id as string, type: m.type, brand: m.brand, model: m.model, location: m.location, leak_check_due: due.has(m.id as string) })) as PortalMachine[],
     leakPrice: leak.price,
     visits: (visits.data ?? []) as PortalVisit[],

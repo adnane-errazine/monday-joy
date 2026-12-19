@@ -161,6 +161,9 @@ export async function partsToTake(technicianId: string, jobs: Job[]): Promise<Pa
 
 // No login in this demonstration: the Technicien tab opens on one technician's day.
 // Without a remembered choice, it is the technician with the most visits this week.
+// The technician the tab opens on: Karim Vincent (Paris), the technician of the pitch, when he has visits this week.
+const DEMO_TECHNICIAN = "E082";
+
 export function defaultTechnician(people: Technician[]): Technician | undefined {
-  return [...people].sort((a, b) => b.jobs - a.jobs || a.last_name.localeCompare(b.last_name))[0];
+  return people.find((p) => p.id === DEMO_TECHNICIAN) ?? [...people].sort((a, b) => b.jobs - a.jobs || a.last_name.localeCompare(b.last_name))[0];
 }
