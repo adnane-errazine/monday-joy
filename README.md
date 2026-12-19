@@ -2,7 +2,29 @@
 
 <p align="center"><img src="public/logo.png" alt="Monday Joy" width="120"></p>
 
-<h1 align="center">Monday Joy</h1>
+<h1 align="center">Monday Joy: AI drafts the quotes, invoices and reminders. People approve.</h1>
+
+<p align="center">
+  <a href="https://monday-joy.vercel.app"><img alt="Live demo" src="https://img.shields.io/badge/Live%20demo-monday--joy.vercel.app-0f1b2d?style=for-the-badge&logo=vercel&logoColor=white"></a>
+  <a href="#5-ai-workflow"><img alt="AI workflow" src="https://img.shields.io/badge/AI%20workflow-diagram-0a6c80?style=for-the-badge"></a>
+  <a href="#security"><img alt="Fleuret check" src="https://img.shields.io/badge/Fleuret%20check-12%2F17%20solid-0e6b3c?style=for-the-badge"></a>
+</p>
+<p align="center">
+  <img alt="Next.js 16" src="https://img.shields.io/badge/Next.js-16-000000?logo=nextdotjs&logoColor=white">
+  <img alt="React 19" src="https://img.shields.io/badge/React-19-149eca?logo=react&logoColor=white">
+  <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-5-3178c6?logo=typescript&logoColor=white">
+  <img alt="Tailwind CSS 4" src="https://img.shields.io/badge/Tailwind%20CSS-4-06b6d4?logo=tailwindcss&logoColor=white">
+  <img alt="Supabase Postgres" src="https://img.shields.io/badge/Supabase-Postgres-3ecf8e?logo=supabase&logoColor=white">
+  <img alt="Mistral AI" src="https://img.shields.io/badge/Mistral-Voxtral%20%2B%20Small-fa520f">
+  <img alt="Built with Claude Code" src="https://img.shields.io/badge/Built%20with-Claude%20Code-d97757?logo=anthropic&logoColor=white">
+  <img alt="Deployed on Vercel" src="https://img.shields.io/badge/Deployed%20on-Vercel-000000?logo=vercel&logoColor=white">
+  <img alt="Kaoly Hackathon 2026" src="https://img.shields.io/badge/Kaoly%20Hackathon-Paris%2C%2019%20Dec%202026-5b667a">
+</p>
+
+> **🔴 Live demo: <https://monday-joy.vercel.app>**
+> 🧭 Walkthrough: [try it in 60 seconds](#3-try-it-in-60-seconds) · 📊 [The problem in Brévane's numbers](#1-the-problem-in-brévanes-own-data) · 🤖 [AI workflow](#5-ai-workflow)
+
+Built in 7 hours at the **Kaoly Hackathon** (Paris, 19 Dec 2026) by **Team 28, Monday Morning Joy**: Adnane Errazine & Kseniia Ilchenko.
 
 <p align="center"><b>Brévane didn't fail on fridges. It failed on the most boring thing ever: quotes and invoices.</b><br>
 Monday Joy drafts the paperwork from what the technician says and from Brévane's own data.<br>A person approves everything before it goes out.</p>
@@ -14,6 +36,7 @@ Monday Joy drafts the paperwork from what the technician says and from Brévane'
 | **Repository** | https://github.com/adnane-errazine/monday-joy |
 | **Judge access** | No account. *Espace client* opens with a pre-filled sign-in (any identifier and code work). *Espace technicien* and *Back-office* open directly. |
 | **AI workflow chart** | [Section 5](#5-ai-workflow) |
+| **Security** | [Fleuret check: 12 of 17 solid](#security) |
 
 ![Back-office, "À valider ce matin": the quote e-mail written by Mistral, ready to approve](docs/screens/back-office.png)
 
@@ -115,6 +138,18 @@ flowchart TB
 - **What the AI never does:** set a price, decide who pays, or send anything. Prices come from code; every send needs a person; every decision is logged.
 
 **Architecture:** Next.js 16 (App Router, server actions) on Vercel · Postgres on Supabase (raw exports of both sites loaded by `scripts/load_data.py`) · Mistral API (Voxtral Mini, Mistral Small) called from the server only · business rules in `lib/billing.ts`, `lib/collections.ts`, `lib/leakcheck.ts`.
+
+## Security
+
+[Fleuret](https://fleuret.ai/cassini) external exposure check on `monday-joy.vercel.app` (19 Dec 2026, 15:52 UTC): **12 of 17 checks solid**, 1 not verified, 4 to fix.
+
+| Area | Result |
+|---|---|
+| Transport | ✅ Certificate valid · ✅ TLS 1.3 |
+| Browser hardening | ✅ HSTS (preload) · ✅ Content Security Policy · ✅ framing blocked · ✅ nosniff · ✅ referrer policy · ✅ permissions policy (microphone only, for the report) · ✅ no version banner |
+| DNS and e-mail | ⚠️ SPF · ⚠️ DMARC · ⚠️ CAA · ⚠️ second nameserver: records Vercel controls on a `vercel.app` address; they are set once the app has its own domain |
+
+Also: API keys live only in Vercel's environment and are used server-side (the Supabase service key and the Mistral key never reach the browser), and [`/.well-known/security.txt`](https://monday-joy.vercel.app/.well-known/security.txt) says where to report a vulnerability.
 
 ## What is not built yet
 
