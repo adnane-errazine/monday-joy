@@ -1,42 +1,97 @@
 @import "tailwindcss";
 
-/* Colours come from the trade: cold-room white, the ink of a job slip,
-   and the yellow carbon copy that goes to the office when there is money to bill. */
+/* Plain and readable on purpose: the people using this are technicians, dispatchers and
+   office staff, not software people. Flat background, white cards, dark text, big buttons.
+   The only strong colours are the four contract plans (palette from Kseniia's mockup). */
 @theme {
-  --color-frost: #edf2f5;
-  --color-paper: #ffffff;
-  --color-ink: #0b2239;
-  --color-steel: #52647a;
-  --color-line: #c3d0da;
-  --color-cold: #0a5bd3;
-  --color-slip: #ffd84d;
-  --color-alarm: #c8281c;
-  --color-done: #0e7a43;
-  --font-sans: "Atkinson Hyperlegible", system-ui, sans-serif;
-  --font-display: "Bricolage Grotesque Variable", "Atkinson Hyperlegible", system-ui, sans-serif;
+  --color-ink: #0f1b2d;
+  --color-ink2: #3a4558;
+  --color-mute: #5b667a;
+  --color-night: #0b0c10;
+  --color-bg: #f3f6fb;
+  --color-line: #d5dde8;
+  --color-sea: #0a6c80;
+  --color-rust: #a8480a;
+  --color-ok: #0e6b3c;
+  --color-gold: #f5c04e;
+  --color-cyan: #5be3ff;
+  --color-lilac: #b9a6ff;
+  --color-orange: #ff8a3d;
+  --font-sans: "Manrope Variable", system-ui, sans-serif;
+  --font-display: "Space Grotesk Variable", "Manrope Variable", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
 }
 
 body {
-  background: var(--color-frost);
   color: var(--color-ink);
+  background: var(--color-bg);
   font-family: var(--font-sans);
 }
 
-h1, h2, h3 {
+h1, h2 {
   font-family: var(--font-display);
-  letter-spacing: -0.01em;
+  letter-spacing: -0.02em;
 }
 
 :focus-visible {
-  outline: 3px solid var(--color-cold);
+  outline: 3px solid var(--color-sea);
   outline-offset: 3px;
 }
 
-/* The perforated edge between a job slip and its time stub. */
-.perforation {
-  border-right: 2px dashed var(--color-line);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  * { animation: none !important; transition: none !important; }
+@layer components {
+  .card {
+    background: #fff;
+    border: 1px solid var(--color-line);
+    border-radius: 14px;
+  }
+  .soft {
+    background: #eef2f7;
+    border-radius: 10px;
+  }
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    min-height: 48px;
+    padding: 0 18px;
+    border-radius: 10px;
+    font-weight: 800;
+    cursor: pointer;
+  }
+  .btn:disabled { opacity: 0.45; cursor: default; }
+  .btn-primary { background: var(--color-ink); color: #fff; }
+  .btn-primary:hover { background: #1d2f4a; }
+  .btn-soft { background: #fff; color: var(--color-ink); border: 2px solid var(--color-line); }
+  .btn-soft:hover { border-color: var(--color-ink); }
+  .btn-big { min-height: 72px; border-radius: 12px; font-size: 20px; }
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    font-size: 13px;
+    font-weight: 800;
+    letter-spacing: 0.03em;
+    padding: 4px 10px;
+    border-radius: 8px;
+    color: var(--color-night);
+    white-space: nowrap;
+  }
+  .label {
+    font-size: 14px;
+    font-weight: 800;
+    color: var(--color-mute);
+  }
+  .step-dot {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: var(--color-ink);
+    color: #fff;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 17px;
+    font-weight: 800;
+    flex-shrink: 0;
+  }
 }

@@ -1,6 +1,7 @@
 import { db } from "./db";
 import { enrichJobs, JOB_COLUMNS, type Job } from "./brevane";
 import { COVERAGE } from "./plans";
+import { ticketStates, ticketStatus, type TicketStatus } from "./tickets";
 
 function fail(error: { message: string } | null) {
   if (error) throw new Error(error.message);
@@ -20,7 +21,7 @@ export function contractRank(job: Job): number {
 export function promise(job: Job): string {
   if (job.type === "preventive") return "Visite prévue au contrat";
   if (job.plan === "Premium" && job.priority !== "P1") return "24 heures ouvrées";
-  return job.plan ? COVERAGE[job.plan].promise : "Aucun délai promis";
+  return job.plan ? COVERAGE[job.plan].promise : "Aucun";
 }
 
 export type DispatchRow = {
@@ -30,6 +31,9 @@ export type DispatchRow = {
   // How many less urgent jobs the same technician does before this one today.
   overtakenBy: number;
   part: null | { ref: string; inVan: number; inWarehouse: number; otherVans: string[] };
+  // How the request first reached Brévane (telephone, email, whatsapp…), when the export says so.
+  channel: string | null;
+  status: TicketStatus;
 };
 
 export async function dispatchBoard(day: string, site: string): Promise<DispatchRow[]> {
@@ -51,6 +55,14 @@ export async function dispatchBoard(day: string, site: string): Promise<Dispatch
   fail(warehouse.error);
   const warehouseQty = new Map((warehouse.data ?? []).map((w) => [w.part_ref, site === "lyon" ? w.qty_lyon : w.qty_paris]));
 
+  // The channel is written on the visit that led to this job.
+  const originIds = [...new Set(jobs.map((j) => j.origin_visit_id).filter(Boolean))] as string[];
+  const origins = await db().from("visits").select("id, channel").in("id", originIds);
+  fail(origins.error);
+  const channelOf = new Map((origins.data ?? []).map((v) => [v.id, v.channel as string | null]));
+
+  const states = await ticketStates(jobs.map((j) => j.id));
+
   const slotStart = (job: Job) => job.slot.split("-")[0];
   return jobs
     .map((job) => {
@@ -62,6 +74,8 @@ export async function dispatchBoard(day: string, site: string): Promise<Dispatch
         rank,
         technician: nameOf.get(job.technician_id ?? "") ?? job.technician_id ?? "Non affecté",
         overtakenBy: sameTechEarlier.filter((other) => contractRank(other) > rank).length,
+        channel: job.origin_visit_id ? channelOf.get(job.origin_visit_id) ?? null : null,
+        status: ticketStatus(job.status, states.get(job.id)),
         part: job.expected_part
           ? {
               ref: job.expected_part,

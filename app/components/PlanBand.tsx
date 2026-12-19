@@ -1,13 +1,19 @@
-import { planTitle, whatToBill, type Plan } from "@/lib/plans";
+import { billSentence } from "@/lib/billing";
+import { planColor, planLabel, whatToBill, type Plan } from "@/lib/plans";
 
-// The one loud element of the app: what this customer's contract means for the bill.
-// Dark = covered by the contract. Yellow = money to bill.
-export function PlanBand({ plan, large = false }: { plan: Plan | null; large?: boolean }) {
-  const colour =
-    plan === "Premium" ? "bg-ink text-paper" : plan === "Confort" ? "bg-cold text-paper" : plan === "Essentiel" ? "bg-[#cfe1fb] text-ink" : "bg-slip text-ink";
+// The customer's contract, always in the same colour. It answers the question
+// technicians and the office ask on every job: what do we bill here?
+export function PlanChip({ plan }: { plan: Plan | null }) {
+  return <span className="chip" style={{ background: planColor(plan) }}>{planLabel(plan)}</span>;
+}
+
+// With a job type, the sentence follows the billing rules for that kind of visit (return visit, preventive visit).
+export function PlanBand({ plan, promise, jobType }: { plan: Plan | null; promise?: string; jobType?: string }) {
   return (
-    <p className={`${colour} ${large ? "px-5 py-4 text-2xl" : "px-4 py-2.5 text-lg"} leading-tight`}>
-      <strong className="font-display">{planTitle(plan)} :</strong> {whatToBill(plan)}
-    </p>
+    <div className="rounded-[14px] px-5 py-4 text-night" style={{ background: planColor(plan) }}>
+      <p className="text-[32px] font-extrabold leading-none">{planLabel(plan)}</p>
+      <p className="mt-2 text-[19px] font-bold leading-snug first-letter:uppercase">{jobType ? billSentence(jobType, plan) : whatToBill(plan)}{jobType === "revisite" && " (visite de retour)"}</p>
+      {promise && <p className="mt-0.5 text-[17px]">Délai promis : {promise.toLowerCase()}</p>}
+    </div>
   );
 }

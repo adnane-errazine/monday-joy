@@ -145,3 +145,25 @@ export async function decideDraft(id: number, decision: "approved" | "rejected")
   fail((await db().from("drafts").update({ status: decision, decided_by: "bureau", decided_at: new Date().toISOString() }).eq("id", id).eq("status", "draft")).error);
   fail((await db().from("action_log").insert({ actor: "bureau", action: `draft_${decision}`, target: String(id), detail: {} })).error);
 }
+
+// Where visit reports come from. Paris keeps its field app and Lyon its paper slips:
+// both are loaded into the same table, next to the reports sent from the technician page.
+export async function reportSources() {
+  const tally = (source: string, site: string) => db().from("visits").select("id", { count: "exact", head: true }).eq("report_source", source).eq("site", site);
+  const [app, paper, own, lastApp] = await Promise.all([
+    tally("app", "paris"),
+    tally("papier", "lyon"),
+    db().from("visit_reports").select("id", { count: "exact", head: true }),
+    db().from("visits").select("visit_date").eq("report_source", "app").order("visit_date", { ascending: false }).limit(1),
+  ]);
+  fail(app.error); fail(paper.error); fail(own.error); fail(lastApp.error);
+  return { parisApp: app.count ?? 0, lyonPaper: paper.count ?? 0, own: own.count ?? 0, lastAppDay: (lastApp.data?.[0]?.visit_date as string | undefined) ?? null };
+}
+
+export type LogEntry = { id: number; at: string; actor: string; action: string; target: string };
+
+export async function journal(limit = 8): Promise<LogEntry[]> {
+  const { data, error } = await db().from("action_log").select("id, at, actor, action, target").order("at", { ascending: false }).limit(limit);
+  fail(error);
+  return (data ?? []) as LogEntry[];
+}

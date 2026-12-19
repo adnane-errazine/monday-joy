@@ -1,52 +1,52 @@
 import Link from "next/link";
 import QRCode from "qrcode";
+import { Shell } from "@/app/components/Shell";
 import { siteUrl } from "@/lib/site";
+import { trackingPath } from "@/lib/tracking";
 
-const ROLES = [
-  { href: "/technicien", who: "Technicien", what: "Ma tournée du jour, et le compte rendu dicté à la fin de chaque intervention.", en: "Field technician: today's jobs, spoken visit report" },
-  { href: "/bureau", who: "Bureau", what: "Les factures et devis préparés, à vérifier et à valider.", en: "Office: invoice and quote drafts to approve" },
-  { href: "/planning", who: "Planning", what: "Les interventions classées selon le délai promis au contrat.", en: "Dispatch: jobs ordered by contract deadline" },
-];
+export const dynamic = "force-dynamic";
 
 export default async function Home() {
-  // A QR code to the technician view, so it can be opened (and installed) on a real phone.
   const technicianUrl = `${await siteUrl()}/technicien`;
-  const qr = await QRCode.toString(technicianUrl, { type: "svg", margin: 0, color: { dark: "#0b2239", light: "#ffffff" } });
+  const qr = await QRCode.toString(technicianUrl, { type: "svg", margin: 0, color: { dark: "#0f1b2d", light: "#ffffff" } });
+
+  const seats = [
+    { href: "/technicien", who: "Technicien", what: "Ma tournée, les pièces à prendre, et le rapport dicté à la fin de la visite.", en: "Field technician: today's round, parts to load, spoken visit report" },
+    { href: "/planning", who: "Planning", what: "Les interventions classées selon le délai promis au contrat.", en: "Dispatch: jobs ordered by contract deadline" },
+    { href: "/bureau", who: "Bureau", what: "Les factures et devis préparés depuis les rapports, à valider.", en: "Office: invoice and quote drafts to approve" },
+    { href: trackingPath("PLAN-2026-0008"), who: "Client", what: "Le lien de suivi reçu par SMS ou par e-mail. Pas de compte à créer.", en: "Customer: tracking link by text or e-mail, no account" },
+  ];
 
   return (
-    <main className="mx-auto w-full max-w-xl px-5 py-10 sm:py-16">
-      <p className="text-steel">Brévane Froid &amp; Cuisine</p>
-      <h1 className="mt-1 text-5xl font-bold leading-none sm:text-6xl">Brévane 2.0</h1>
-      <p className="mt-5 text-xl">Qui êtes-vous ?</p>
+    <Shell>
+      <main className="mx-auto w-full max-w-[920px] px-4 py-8 sm:px-8 sm:py-12">
+        <h1 className="text-[36px] font-bold leading-[1.08] sm:text-[48px]">Du premier appel à la facture, un seul outil.</h1>
+        <p className="mt-3 text-lg text-ink2">Brévane Froid &amp; Cuisine, Paris et Lyon. Qui êtes-vous ?</p>
 
-      <ul className="mt-5 space-y-3">
-        {ROLES.map((role) => (
-          <li key={role.href}>
-            <Link href={role.href} className="block rounded-sm border-2 border-ink bg-paper px-5 py-4 active:bg-frost">
-              <span className="font-display text-3xl font-bold">{role.who}</span>
-              <span className="mt-1 block text-lg leading-snug">{role.what}</span>
-              <span className="mt-1 block text-sm text-steel" lang="en">{role.en}</span>
-            </Link>
-          </li>
-        ))}
-      </ul>
+        <ul className="mt-7 grid gap-3 sm:grid-cols-2">
+          {seats.map((seat) => (
+            <li key={seat.who}>
+              <Link href={seat.href} className="card flex h-full flex-col gap-1 p-5 hover:border-ink">
+                <span className="font-display text-[26px] font-bold">{seat.who}</span>
+                <span className="text-[17px] leading-snug">{seat.what}</span>
+                <span className="text-sm text-mute" lang="en">{seat.en}</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
 
-      <p className="mt-5 text-lg leading-snug">
-        Client ? Pas d&apos;application à installer : vous recevez un lien de suivi.{" "}
-        <Link href="/suivi/PLAN-2026-0008" className="underline">Voir un exemple</Link>
-      </p>
+        <div className="card mt-3 hidden items-center gap-5 p-5 sm:flex">
+          <div className="h-24 w-24 shrink-0" role="img" aria-label="QR code vers la vue technicien" dangerouslySetInnerHTML={{ __html: qr }} />
+          <p className="text-[17px] leading-snug">
+            Pour essayer le rapport dicté, ouvrez la vue technicien sur votre téléphone.
+            <span className="mt-1 block text-sm text-mute" lang="en">Scan to open the technician page on a phone. It is a web page: nothing to install.</span>
+          </p>
+        </div>
 
-      <div className="mt-8 hidden items-center gap-5 border-t-2 border-ink pt-6 sm:flex">
-        <div className="h-32 w-32 shrink-0 bg-paper p-2" role="img" aria-label="QR code vers la vue technicien" dangerouslySetInnerHTML={{ __html: qr }} />
-        <p className="text-lg leading-snug">
-          Ouvrez la vue technicien sur votre téléphone, puis « Ajouter à l&apos;écran d&apos;accueil » : elle s&apos;installe comme une application.
-          <span className="mt-1 block text-sm text-steel" lang="en">Scan to open the technician view on your phone and try the voice report.</span>
+        <p className="mt-6 text-sm leading-relaxed text-mute" lang="en">
+          No login. Every screen reads Brévane&apos;s real exports for the week of 1 December 2026. Paris keeps its field app and its reports land in the same database; Lyon uses the technician page instead of paper slips.
         </p>
-      </div>
-
-      <p className="mt-8 text-sm text-steel" lang="en">
-        No login. Every screen reads Brévane&apos;s exports for the week of 1 December 2026, Paris and Lyon merged into one database.
-      </p>
-    </main>
+      </main>
+    </Shell>
   );
 }

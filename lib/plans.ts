@@ -24,3 +24,14 @@ export function whatToBill(plan: Plan | null): string {
 export function planTitle(plan: Plan | null): string {
   return plan ? `Contrat ${plan}` : "Hors contrat";
 }
+
+// One colour per plan, the same on every screen: gold, cyan, lilac, and orange when there is no contract.
+const PLAN_COLOR: Record<Plan | "none", string> = { Premium: "#f5c04e", Confort: "#5be3ff", Essentiel: "#b9a6ff", none: "#ff8a3d" };
+
+export function planColor(plan: Plan | null): string {
+  return PLAN_COLOR[plan ?? "none"];
+}
+
+export function planLabel(plan: Plan | null): string {
+  return plan ? plan.toUpperCase() : "SANS CONTRAT";
+}

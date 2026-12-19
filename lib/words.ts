@@ -42,3 +42,14 @@ export function slotWords(slot: string): string {
   const [from, to] = slot.split("-");
   return `entre ${hour(from)} et ${hour(to)}`;
 }
+
+// "2026-12-19T12:41:00Z" -> "19 déc. à 13:41" (Paris time)
+export function dayAndTime(iso: string): string {
+  const parts = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" }).formatToParts(new Date(iso));
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
+  return `${get("day")} ${get("month")} à ${get("hour")}:${get("minute")}`;
+}
+
+export function count(n: number): string {
+  return new Intl.NumberFormat("fr-FR").format(n);
+}

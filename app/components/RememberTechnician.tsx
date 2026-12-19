@@ -5,15 +5,14 @@ import { useRouter } from "next/navigation";
 
 const KEY = "brevane.technicien";
 
-// The phone remembers who uses it, so the installed app opens straight on that person's round.
-// No account and no password: the name is kept on the phone only.
-export function RememberTechnician({ id, forget = false }: { id?: string; forget?: boolean }) {
+// There is no login in this demonstration. The browser remembers whose round was opened last,
+// so the Technicien tab comes back to the same person. `chosen` is set when the address names a technician.
+export function RememberTechnician({ chosen, shown }: { chosen?: string; shown: string }) {
   const router = useRouter();
   useEffect(() => {
-    if (id) return localStorage.setItem(KEY, id);
-    if (forget) return localStorage.removeItem(KEY);
+    if (chosen) return localStorage.setItem(KEY, chosen);
     const saved = localStorage.getItem(KEY);
-    if (saved) router.replace(`/technicien?tech=${encodeURIComponent(saved)}`);
-  }, [id, forget, router]);
+    if (saved && saved !== shown) router.replace(`/technicien?tech=${encodeURIComponent(saved)}`);
+  }, [chosen, shown, router]);
   return null;
 }

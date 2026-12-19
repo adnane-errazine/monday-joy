@@ -114,3 +114,34 @@ export async function partLabel(ref: string | null): Promise<string | null> {
   fail(error);
   return data?.label?.trim() ?? null;
 }
+
+export type PartToTake = { jobId: string; ref: string; label: string; customer: string; inVan: number };
+
+// What the technician should load before leaving: the part planned for each job of the day,
+// and whether the last van inventory (November) already lists it.
+export async function partsToTake(technicianId: string, jobs: Job[]): Promise<PartToTake[]> {
+  const wanted = jobs.filter((job) => job.expected_part);
+  if (wanted.length === 0) return [];
+  const refs = [...new Set(wanted.map((job) => job.expected_part!))];
+  const [labels, van] = await Promise.all([
+    db().from("parts").select("ref, label").in("ref", refs),
+    db().from("van_stock").select("part_ref, qty").eq("technician_id", technicianId).in("part_ref", refs),
+  ]);
+  fail(labels.error);
+  fail(van.error);
+  const labelOf = new Map((labels.data ?? []).map((p) => [p.ref, p.label.trim()]));
+  const inVan = new Map((van.data ?? []).map((v) => [v.part_ref, Number(v.qty)]));
+  return wanted.map((job) => ({
+    jobId: job.id,
+    ref: job.expected_part!,
+    label: labelOf.get(job.expected_part!) ?? job.expected_part!,
+    customer: job.customer?.name ?? job.customer_name,
+    inVan: inVan.get(job.expected_part!) ?? 0,
+  }));
+}
+
+// No login in this demonstration: the Technicien tab opens on one technician's day.
+// Without a remembered choice, it is the technician with the most visits this week.
+export function defaultTechnician(people: Technician[]): Technician | undefined {
+  return [...people].sort((a, b) => b.jobs - a.jobs || a.last_name.localeCompare(b.last_name))[0];
+}
