@@ -1,13 +1,14 @@
 import Link from "next/link";
 import { PlanBand } from "@/app/components/PlanBand";
+import { RememberTechnician } from "@/app/components/RememberTechnician";
 import { jobsFor, techniciansThisWeek, WEEK } from "@/lib/brevane";
 import { reportedJobIds } from "@/lib/reports";
 import { JOB_STATUS, JOB_TYPE, SITE, longDay, shortDay } from "@/lib/words";
 
 export const dynamic = "force-dynamic";
 
-export default async function TechnicianPage({ searchParams }: { searchParams: Promise<{ tech?: string; jour?: string }> }) {
-  const { tech, jour } = await searchParams;
+export default async function TechnicianPage({ searchParams }: { searchParams: Promise<{ tech?: string; jour?: string; changer?: string }> }) {
+  const { tech, jour, changer } = await searchParams;
   const people = await techniciansThisWeek();
   const me = people.find((p) => p.id === tech);
 
@@ -15,6 +16,7 @@ export default async function TechnicianPage({ searchParams }: { searchParams: P
   if (!me) {
     return (
       <main className="mx-auto w-full max-w-xl px-5 py-8">
+        <RememberTechnician forget={changer === "1"} />
         <Link href="/" className="text-steel underline">Accueil</Link>
         <h1 className="mt-3 text-4xl font-bold leading-none">Qui prend la route ?</h1>
         <p className="mt-2 text-lg text-steel">Touchez votre nom pour voir votre tournée.</p>
@@ -44,7 +46,8 @@ export default async function TechnicianPage({ searchParams }: { searchParams: P
 
   return (
     <main className="mx-auto w-full max-w-xl px-4 py-6">
-      <Link href="/technicien" className="text-steel underline">Changer de technicien</Link>
+      <RememberTechnician id={me.id} />
+      <Link href="/technicien?changer=1" className="text-steel underline">Changer de technicien</Link>
       <h1 className="mt-3 text-4xl font-bold leading-none">Bonjour {me.first_name}</h1>
       <p className="mt-2 text-xl first-letter:uppercase">{longDay(day)}</p>
 

@@ -2,7 +2,8 @@ import Link from "next/link";
 import { WEEK } from "@/lib/brevane";
 import { dispatchBoard, promise } from "@/lib/dispatch";
 import { planTitle } from "@/lib/plans";
-import { JOB_STATUS, JOB_TYPE, SITE, longDay, shortDay } from "@/lib/words";
+import { siteUrl } from "@/lib/site";
+import { JOB_STATUS, JOB_TYPE, SITE, longDay, shortDay, slotWords } from "@/lib/words";
 
 export const dynamic = "force-dynamic";
 
@@ -11,6 +12,7 @@ export default async function PlanningPage({ searchParams }: { searchParams: Pro
   const day = WEEK.includes(query.jour ?? "") ? query.jour! : WEEK[0];
   const site = query.site === "lyon" ? "lyon" : "paris";
   const rows = await dispatchBoard(day, site);
+  const base = await siteUrl();
   const overtaken = rows.filter((r) => r.overtakenBy > 0);
   const missingPart = rows.filter((r) => r.part && r.part.inVan === 0);
 
@@ -59,6 +61,13 @@ export default async function PlanningPage({ searchParams }: { searchParams: Pro
                 <td className="px-3 py-2.5">
                   <p className="font-bold">{row.job.customer?.name ?? row.job.customer_name}</p>
                   <p className="text-steel">{JOB_TYPE[row.job.type] ?? row.job.type}{row.job.priority === "P1" ? ", urgent" : ""}{row.job.machine?.type ? `, ${row.job.machine.type}` : ""}</p>
+                  <details className="mt-1">
+                    <summary className="underline">Lien de suivi pour le client</summary>
+                    <p className="mt-1 max-w-[42ch] border-l-4 border-line pl-3 text-steel">
+                      « Brévane : votre intervention est prévue {longDay(row.job.planned_date)}, {slotWords(row.job.slot)}. Suivi : {base}/suivi/{row.job.id} »
+                    </p>
+                    <p className="mt-1 text-sm text-steel">Message prêt à partir par SMS ou e-mail. Rien n&apos;est envoyé dans cette démonstration. <Link href={`/suivi/${row.job.id}`} className="underline">Ouvrir la page</Link></p>
+                  </details>
                 </td>
                 <td className="px-3 py-2.5">
                   <p className={row.job.plan ? "font-bold" : ""}>{planTitle(row.job.plan)}</p>

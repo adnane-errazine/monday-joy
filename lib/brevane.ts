@@ -99,3 +99,18 @@ export async function machineHistory(machineId: string, limit = 4): Promise<Past
   fail(error);
   return data ?? [];
 }
+
+// For the customer tracking page: first name only, never the full identity.
+export async function technicianFirstName(id: string | null): Promise<string | null> {
+  if (!id) return null;
+  const { data, error } = await db().from("technicians").select("first_name").eq("id", id).maybeSingle();
+  fail(error);
+  return data?.first_name ?? null;
+}
+
+export async function partLabel(ref: string | null): Promise<string | null> {
+  if (!ref) return null;
+  const { data, error } = await db().from("parts").select("label").eq("ref", ref).maybeSingle();
+  fail(error);
+  return data?.label?.trim() ?? null;
+}

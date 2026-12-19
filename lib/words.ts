@@ -35,3 +35,10 @@ export function shortDay(iso: string): string {
 export function euros(amount: number): string {
   return new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR" }).format(amount);
 }
+
+// "08:00-10:00" -> "entre 8 h et 10 h"
+export function slotWords(slot: string): string {
+  const hour = (t: string) => { const [h, m] = t.split(":"); return `${Number(h)} h${m === "00" ? "" : ` ${m}`}`; };
+  const [from, to] = slot.split("-");
+  return `entre ${hour(from)} et ${hour(to)}`;
+}
