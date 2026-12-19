@@ -1,4 +1,4 @@
-**Live demo: https://brevane-2-six.vercel.app** (no login, opens on a phone or a laptop)
+**Live demo: https://monday-joy.vercel.app** (sign in with any identifier and code; opens on a phone or a laptop)
 
 # Brévane 2.0
 
