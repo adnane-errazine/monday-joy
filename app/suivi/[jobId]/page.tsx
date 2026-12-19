@@ -5,7 +5,7 @@ import { PlanChip } from "@/app/components/PlanBand";
 import { jobById, jobsFor, partLabel, technicianFirstName } from "@/lib/brevane";
 import { promise } from "@/lib/dispatch";
 import { latestReport } from "@/lib/reports";
-import { SINCE, STOCK, SYMPTOMS, customerDetails, ticketNumber, ticketStates } from "@/lib/tickets";
+import { SINCE, SYMPTOMS, customerDetails, ticketNumber, ticketStates } from "@/lib/tickets";
 import { trackingCode, usesDemoPin } from "@/lib/tracking";
 import { dayAndTime, euros, longDay, slotWords } from "@/lib/words";
 
@@ -119,16 +119,27 @@ export default async function CustomerTicketPage({ params, searchParams }: { par
             {!sent && job.status === "en_attente_piece" && part && <p className="mt-1 text-[17px] text-ink2">Pièce attendue : {part}.</p>}
           </div>
 
-          <ol className="card flex flex-col gap-3 p-5">
-            {steps.map((item, index) => (
-              <li key={item.label} className="flex items-start gap-3">
-                <span aria-hidden className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 text-base ${index <= step ? "border-ink bg-ink text-white" : "border-line bg-white"}`}>{index <= step ? "✓" : ""}</span>
-                <span>
-                  <span className={`block text-[19px] ${index <= step ? "font-extrabold" : "text-mute"}`}>{item.label}{index === step && <span className="sr-only"> (étape actuelle)</span>}</span>
-                  {item.sub && index <= step && <span className="block text-[16px] text-ink2 first-letter:uppercase">{item.sub}</span>}
-                </span>
-              </li>
-            ))}
+          <ol className="card p-5">
+            {steps.map((item, index) => {
+              const last = index === steps.length - 1;
+              // The last step has nothing after it: once reached, it is simply done.
+              const done = index < step || (last && index === step), current = index === step && !last;
+              return (
+                <li key={item.label} className="relative flex gap-4 pb-5 last:pb-0" aria-current={current ? "step" : undefined}>
+                  {!last && <span aria-hidden className={`absolute left-[17px] top-9 bottom-0 w-0.5 ${done ? "bg-ink" : "bg-line"}`} />}
+                  <span aria-hidden className={`relative z-10 flex h-9 w-9 shrink-0 items-center justify-center rounded-full border-2 text-[15px] font-extrabold ${done ? "border-ink bg-ink text-white" : current ? "border-ink bg-white text-ink" : "border-line bg-white text-mute"}`}>
+                    {done ? "✓" : index + 1}
+                  </span>
+                  <span className="pt-1">
+                    <span className={`block leading-tight ${current ? "text-[21px] font-extrabold" : done ? "text-[18px] font-bold" : "text-[18px] text-mute"}`}>
+                      {item.label}
+                      {current && <span className="chip ml-2 bg-ink align-middle text-white">Maintenant</span>}
+                    </span>
+                    {item.sub && (done || current) && <span className="mt-0.5 block text-[16px] text-ink2 first-letter:uppercase">{item.sub}</span>}
+                  </span>
+                </li>
+              );
+            })}
           </ol>
 
           {!sent && firstName && (
@@ -169,7 +180,10 @@ export default async function CustomerTicketPage({ params, searchParams }: { par
               <h2 className="text-[24px] font-bold leading-tight">{staff ? "Ce que dit le client" : "Dites-nous ce qui se passe"}</h2>
               {ok && <p role="status" className="rounded-[10px] border border-[#9fd8b5] bg-[#e6f6ec] px-4 py-3 text-[17px] font-bold text-ok">✓ C&apos;est noté. Le technicien le voit sur sa tournée.</p>}
               <fieldset className="flex flex-col gap-2"><legend className="mb-2 text-[18px] font-extrabold">Que constatez-vous ?</legend><Choice name="symptom" options={SYMPTOMS} value={details?.symptom} /></fieldset>
-              <fieldset className="flex flex-col gap-2"><legend className="mb-2 text-[18px] font-extrabold">Des produits dedans ?</legend><Choice name="stock" options={STOCK} value={details?.stock} /></fieldset>
+              <div>
+                <label htmlFor="stock" className="mb-2 block text-[18px] font-extrabold">Des produits dedans ?</label>
+                <input id="stock" name="stock" maxLength={200} defaultValue={details?.stock ?? ""} className="w-full rounded-[10px] border-2 border-line bg-white p-3 text-[17px] outline-none focus:border-ink" placeholder="Par exemple : viande et produits laitiers, à moitié plein" />
+              </div>
               <fieldset className="flex flex-col gap-2"><legend className="mb-2 text-[18px] font-extrabold">Depuis quand ?</legend><Choice name="since" options={SINCE} value={details?.since} /></fieldset>
               <div>
                 <label htmlFor="note" className="mb-2 block text-[18px] font-extrabold">Autre chose à savoir ?</label>

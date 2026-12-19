@@ -3,7 +3,7 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { decideDraft, saveReport, type ReportInput } from "@/lib/reports";
-import { SINCE, STOCK, SYMPTOMS, saveCustomerDetails } from "@/lib/tickets";
+import { SINCE, SYMPTOMS, saveCustomerDetails } from "@/lib/tickets";
 import { trackingCode } from "@/lib/tracking";
 
 export async function sendReport(input: ReportInput) {
@@ -30,7 +30,7 @@ export async function addCustomerDetails(formData: FormData) {
   const oneOf = (list: string[], value: FormDataEntryValue | null) => (list.includes(String(value)) ? String(value) : null);
   await saveCustomerDetails(jobId, {
     symptom: oneOf(SYMPTOMS, formData.get("symptom")),
-    stock: oneOf(STOCK, formData.get("stock")),
+    stock: String(formData.get("stock") ?? "").trim().slice(0, 200) || null,
     since: oneOf(SINCE, formData.get("since")),
     note: String(formData.get("note") ?? "").trim().slice(0, 500) || null,
     filledBy: byOffice ? "bureau" : "client",

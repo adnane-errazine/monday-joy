@@ -45,10 +45,9 @@ export function ticketNumber(jobId: string): string {
   return jobId.split("-").pop() ?? jobId;
 }
 
-// What the customer says about the breakdown. The same three questions whether the customer
+// What the customer says about the breakdown. The same questions whether the customer
 // answers from the tracking link or the person taking the call answers for them.
 export const SYMPTOMS = ["Il fait chaud dedans", "Ça coule", "Bruit anormal", "Code erreur à l'écran", "Ne s'allume plus"];
-export const STOCK = ["Oui, beaucoup", "Un peu", "Vide"];
 export const SINCE = ["Aujourd'hui", "Hier", "Plus longtemps"];
 
 export type CustomerDetails = { symptom: string | null; stock: string | null; since: string | null; note: string | null; filled_by: string | null; updated_at: string };
@@ -70,7 +69,7 @@ export async function saveCustomerDetails(jobId: string, input: { symptom: strin
 // One short sentence for the technician and the planner.
 export function detailsSentence(details: CustomerDetails | null): string | null {
   if (!details) return null;
-  const parts = [details.symptom, details.stock && `produits dedans : ${details.stock.toLowerCase()}`, details.since && `depuis : ${details.since.toLowerCase()}`].filter(Boolean);
+  const parts = [details.symptom, details.stock && `produits dedans : ${details.stock}`, details.since && `depuis : ${details.since.toLowerCase()}`].filter(Boolean);
   const text = parts.join(", ");
   return [text && `${text}.`, details.note && `« ${details.note} »`].filter(Boolean).join(" ") || null;
 }

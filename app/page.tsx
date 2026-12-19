@@ -36,15 +36,8 @@ export default async function Home() {
 
         <div className="card mt-3 hidden items-center gap-5 p-5 sm:flex">
           <div className="h-24 w-24 shrink-0" role="img" aria-label="QR code vers la vue technicien" dangerouslySetInnerHTML={{ __html: qr }} />
-          <p className="text-[17px] leading-snug">
-            Pour essayer le rapport dicté, ouvrez la vue technicien sur votre téléphone.
-            <span className="mt-1 block text-sm text-mute" lang="en">Scan to open the technician page on a phone. It is a web page: nothing to install.</span>
-          </p>
+          <p className="text-[17px] leading-snug">Ouvrir la vue technicien sur un téléphone.</p>
         </div>
-
-        <p className="mt-6 text-sm leading-relaxed text-mute" lang="en">
-          No login. Every screen reads Brévane&apos;s real exports for the week of 1 December 2026. Paris keeps its field app and its reports land in the same database; Lyon uses the technician page instead of paper slips.
-        </p>
       </main>
     </Shell>
   );
