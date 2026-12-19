@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { PlanBand } from "@/app/components/PlanBand";
 import { jobsFor, techniciansThisWeek, WEEK } from "@/lib/brevane";
+import { reportedJobIds } from "@/lib/reports";
 import { JOB_STATUS, JOB_TYPE, SITE, longDay, shortDay } from "@/lib/words";
 
 export const dynamic = "force-dynamic";
@@ -39,6 +40,7 @@ export default async function TechnicianPage({ searchParams }: { searchParams: P
   // Step 2: the round for one day.
   const day = WEEK.includes(jour ?? "") ? jour! : WEEK[0];
   const jobs = await jobsFor(me.id, day);
+  const done = await reportedJobIds(jobs.map((j) => j.id));
 
   return (
     <main className="mx-auto w-full max-w-xl px-4 py-6">
@@ -75,7 +77,11 @@ export default async function TechnicianPage({ searchParams }: { searchParams: P
                   {job.customer?.address && <p className="mt-1 text-lg leading-snug">{job.customer.address}, {job.customer.city}</p>}
                   {job.machine && <p className="mt-1 text-lg leading-snug">{job.machine.type}{job.machine.location ? `, ${job.machine.location}` : ""}</p>}
                   {job.expected_part && <p className="mt-1 text-lg">Pièce à poser : <strong>{job.expected_part}</strong></p>}
-                  {job.status !== "planifiee" && <p className="mt-1 text-base text-steel">{JOB_STATUS[job.status] ?? job.status}</p>}
+                  {done.has(job.id) ? (
+                    <p className="mt-1 text-lg font-bold text-done">Compte rendu envoyé</p>
+                  ) : (
+                    job.status !== "planifiee" && <p className="mt-1 text-base text-steel">{JOB_STATUS[job.status] ?? job.status}</p>
+                  )}
                 </div>
               </div>
               <PlanBand plan={job.plan} />

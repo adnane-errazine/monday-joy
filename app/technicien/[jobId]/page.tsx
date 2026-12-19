@@ -2,7 +2,9 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PlanBand } from "@/app/components/PlanBand";
 import { jobById, machineHistory } from "@/lib/brevane";
-import { JOB_TYPE, RESULT, longDay } from "@/lib/words";
+import { candidateParts, latestReport } from "@/lib/reports";
+import { JOB_TYPE, RESULT, euros, longDay } from "@/lib/words";
+import { ReportForm } from "./ReportForm";
 
 export const dynamic = "force-dynamic";
 
@@ -11,7 +13,14 @@ export default async function JobPage({ params, searchParams }: { params: Promis
   const { tech } = await searchParams;
   const job = await jobById(jobId);
   if (!job) notFound();
-  const history = job.machine ? await machineHistory(job.machine.id) : [];
+  const [history, sent, catalogue] = await Promise.all([
+    job.machine ? machineHistory(job.machine.id) : [],
+    latestReport(job.id),
+    candidateParts(job.machine?.brand ?? null),
+  ]);
+  const technicianId = tech ?? job.technician_id ?? "";
+  const invoice = sent?.drafts.find((d) => d.kind === "invoice");
+  const quote = sent?.drafts.find((d) => d.kind === "quote");
   const back = `/technicien?tech=${tech ?? job.technician_id ?? ""}&jour=${job.planned_date}`;
   const address = job.customer?.address ? `${job.customer.address}, ${job.customer.postal_code ?? ""} ${job.customer.city ?? ""}` : null;
 
@@ -28,7 +37,30 @@ export default async function JobPage({ params, searchParams }: { params: Promis
 
       <div className="mt-4"><PlanBand plan={job.plan} large /></div>
 
-      <div className="space-y-6 px-4 pt-5 text-lg">
+      <div className="px-4 pt-5">
+        {sent ? (
+          <section className="border-2 border-done bg-paper p-4 text-lg">
+            <h2 className="text-2xl font-bold text-done">Compte rendu envoyé au bureau</h2>
+            <p className="mt-1 leading-snug">{RESULT[sent.report.outcome] ?? sent.report.outcome}, {sent.report.labour_minutes} minutes. {sent.report.summary}</p>
+            {invoice && (
+              <p className="mt-2 leading-snug">
+                Facture préparée : <strong>{euros(Number(invoice.total_ttc))} TTC</strong>
+                {Number(invoice.rule_notes?.covered_ht ?? 0) > 0 && <>, dont {euros(Number(invoice.rule_notes?.covered_ht))} HT couverts par le contrat</>}.
+                {invoice.status === "draft" ? " Le bureau doit encore la valider." : invoice.status === "approved" ? " Validée par le bureau." : " Refusée par le bureau."}
+              </p>
+            )}
+            {quote && <p className="mt-2 leading-snug">Demande de devis transmise au bureau.</p>}
+            <details className="mt-3">
+              <summary className="underline">Refaire le compte rendu</summary>
+              <div className="mt-3"><ReportForm jobId={job.id} technicianId={technicianId} catalogue={catalogue.map((p) => ({ ref: p.ref, label: p.label }))} /></div>
+            </details>
+          </section>
+        ) : (
+          <ReportForm jobId={job.id} technicianId={technicianId} catalogue={catalogue.map((p) => ({ ref: p.ref, label: p.label }))} />
+        )}
+      </div>
+
+      <div className="space-y-6 px-4 pt-6 text-lg">
         {address && (
           <section>
             <h2 className="text-xl font-bold">Adresse</h2>
