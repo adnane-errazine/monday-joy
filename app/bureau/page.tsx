@@ -6,7 +6,7 @@ import { Empty, Facts, More, PageHead, Row, RowMeta, RowTop, Split, SubTabs, lis
 import { Shell } from "@/app/components/Shell";
 import { billSentence, type BillLine } from "@/lib/billing";
 import { technicianNames } from "@/lib/brevane";
-import { quoteSpeed, remindersToSend, type Reminder } from "@/lib/collections";
+import { quoteSpeed, remindersToSend, type Chance, type Reminder } from "@/lib/collections";
 import { db } from "@/lib/db";
 import { QUOTE_SOURCE, quotesToSend, unbilledVisits, type QuoteToSend, type Unbilled } from "@/lib/office";
 import { asPlan, planLabel } from "@/lib/plans";
@@ -35,7 +35,7 @@ const PLANS: [string, string][] = [["Premium", "Premium"], ["Confort", "Confort"
 const VIEWS = ["matin", "interventions", "devis", "factures", "relances", "journal"] as const;
 type View = (typeof VIEWS)[number];
 
-type Query = { vue?: string; d?: string; v?: string; dv?: string; c?: string; t?: string; statut?: string; etat?: string; tri?: string; retard?: string; type?: string; qui?: string; site?: string; contrat?: string; expire?: string; q?: string };
+type Query = { vue?: string; m?: string; d?: string; v?: string; dv?: string; c?: string; t?: string; statut?: string; etat?: string; tri?: string; retard?: string; type?: string; qui?: string; site?: string; contrat?: string; expire?: string; q?: string };
 type OfficeDraft = Awaited<ReturnType<typeof draftsForOffice>>[number];
 
 const day = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
@@ -77,6 +77,21 @@ function BillTable({ lines, ht, vat, ttc }: { lines: BillLine[]; ht: number; vat
   );
 }
 
+// Who receives a quote or an invoice once approved, and how.
+async function Recipient({ customerId, what }: { customerId: string | null; what: string }) {
+  const { data } = customerId ? await db().from("customers").select("name, contact, email, phone").eq("id", customerId).maybeSingle() : { data: null };
+  return (
+    <dl className="grid grid-cols-[96px_minmax(0,1fr)] gap-x-3 gap-y-1 rounded-[12px] border border-line bg-[#f7f9fc] px-4 py-3 text-[15px]">
+      <dt className="text-mute">Envoyé à</dt>
+      <dd className="font-semibold">{[data?.contact, data?.email ?? data?.phone].filter(Boolean).join(" · ") || data?.name || "Contact à compléter"}</dd>
+      <dt className="text-mute">Par</dt>
+      <dd>{data?.email ? "e-mail" : data?.phone ? "SMS" : "à définir"}, et visible dans son espace client</dd>
+      <dt className="text-mute">Contenu</dt>
+      <dd>{what}</dd>
+    </dl>
+  );
+}
+
 // A draft prepared from a technician's report: the report, the lines, and the decision.
 function DraftPanel({ item }: { item: OfficeDraft }) {
   const { draft, report, customer, job, technician } = item;
@@ -114,9 +129,10 @@ function DraftPanel({ item }: { item: OfficeDraft }) {
         {!isInvoice && ` ${String(draft.rule_notes?.to_price ?? "")}.`}
       </p>
 
+      {draft.status === "draft" && <Recipient customerId={draft.customer_id} what={`${isInvoice ? "La facture" : "Le devis"} ci-dessus, ${euros(Number(draft.total_ttc))} TTC`} />}
       {draft.status === "draft" ? (
         <div className="flex flex-wrap gap-2.5">
-          <form action={approveDraft}><input type="hidden" name="id" value={draft.id} /><button className="btn btn-primary">Valider {isInvoice ? "la facture" : "le devis"}</button></form>
+          <form action={approveDraft}><input type="hidden" name="id" value={draft.id} /><button className="btn btn-primary">Valider et envoyer {isInvoice ? "la facture" : "le devis"}</button></form>
           <form action={rejectDraft}><input type="hidden" name="id" value={draft.id} /><button className="btn btn-soft">Refuser</button></form>
           <CustomerView id={draft.customer_id} />
         </div>
@@ -167,6 +183,125 @@ function Decision({ action, target, back, label, soft }: { action: string; targe
   );
 }
 
+// One quote asked for by a customer: the facts, then the e-mail that goes with it, to approve.
+function QuotePanel({ quote }: { quote: QuoteToSend }) {
+  return (
+    <>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <p className="text-[15px] text-mute">Devis {quote.id} · {SITE[quote.site] ?? quote.site} · {QUOTE_SOURCE[quote.source ?? ""] ?? quote.source}</p>
+          <h2 className="text-[26px] font-bold leading-tight">{quote.customer_name}</h2>
+          <p className="text-[15px] text-ink2">{quote.city}</p>
+        </div>
+        <PlanChip plan={quote.plan} />
+      </div>
+      <Facts items={[
+        ["Objet", quote.subject ?? "Non renseigné"],
+        ["Montant HT", euros(quote.amount_ht)],
+        ["Demandé le", `${day(quote.requested_on)}, ${quote.age === 0 ? "ce matin" : `il y a ${quote.age} jour${quote.age > 1 ? "s" : ""}`}`],
+        ...(quote.visit_id ? [["Visite d'origine", quote.visit_id] as [string, React.ReactNode]] : []),
+      ]} />
+      {quote.visit_notes && <p className="soft px-4 py-3 text-base"><span className="label block">Constat du technicien</span>{quote.visit_notes}</p>}
+      {quote.sent ? (
+        <>
+          {quote.sent.detail.text ? <MailCard channel={String(quote.sent.detail.channel ?? "e-mail")} to={(quote.sent.detail.to as string | null) ?? quote.email} subject={String(quote.sent.detail.subject ?? "")} text={String(quote.sent.detail.text)} /> : null}
+          <p className="text-lg font-extrabold text-ok">Envoi validé le {dayAndTime(quote.sent.at)}.</p>
+        </>
+      ) : (
+        <MessagePreview key={quote.id} kind="devis" id={quote.id} name={quote.customer_name} amount={quote.amount_ht} to={quote.email ?? quote.phone} approveLabel="Valider l'envoi" />
+      )}
+      <div><CustomerView id={quote.customer_id} /></div>
+    </>
+  );
+}
+
+// One finished intervention with no invoice: the bill the contract rules give, to create or not.
+function UnbilledPanel({ current, tech, back }: { current: Unbilled; tech: string; back: string }) {
+  return (
+    <>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <p className="text-[15px] text-mute">Intervention non facturée · {current.id} · {JOB_TYPE[current.type] ?? current.type} · {SITE[current.site] ?? current.site}</p>
+          <h2 className="text-[26px] font-bold leading-tight">{current.customer_name ?? "Client inconnu"}</h2>
+          <p className="text-[15px] text-ink2">{[current.city, current.equipment_text].filter(Boolean).join(" · ")}</p>
+        </div>
+        <PlanChip plan={current.plan} />
+      </div>
+      <p className="rounded-[10px] border border-[#f3c9a5] bg-[#fff4ea] px-4 py-3 text-base text-[#5a2d10]">
+        Intervention du {day(current.visit_date)}. <strong>{current.days_left <= 1 ? "Dernier jour pour facturer." : `Reste ${current.days_left} jours pour facturer.`}</strong> Au-delà de six semaines, elle n&apos;est plus facturable.
+      </p>
+      {current.notes && <p className="soft px-4 py-3 text-base"><span className="label block">Rapport de {tech}, {current.onsite_min} minutes sur place</span>{current.notes}</p>}
+      <BillTable lines={current.bill.lines} ht={current.bill.total_ht} vat={current.bill.vat} ttc={current.bill.total_ttc} />
+      <p className="soft px-4 py-3 text-base"><strong>Règle {planLabel(current.plan)} :</strong> {billSentence(current.type, current.plan)}.</p>
+      {!current.decision && <Recipient customerId={current.customer_id} what={`La facture ci-dessus, ${euros(current.bill.total_ttc)} TTC`} />}
+      {current.decision
+        ? <p className="text-lg font-extrabold text-ok">{current.decision === "visit_invoiced" ? "Facture créée." : "Non facturée."}</p>
+        : (
+          <div className="flex flex-wrap gap-2.5">
+            <Decision action="visit_invoiced" target={current.id} back={back} label="Créer et envoyer la facture" />
+            <Decision action="visit_not_billed" target={current.id} back={back} label="Ne pas facturer" soft />
+            <CustomerView id={current.customer_id} />
+          </div>
+        )}
+    </>
+  );
+}
+
+// One customer to remind: the overdue invoices, then the reminder, to approve.
+function ReminderPanel({ current, chances }: { current: Reminder; chances: Chance[] }) {
+  const chanceOf = (late: number) => chances.find((c) => late >= c.from && late <= c.to) ?? chances[chances.length - 1];
+  return (
+    <>
+      <div>
+        <p className="text-[15px] text-mute">Client {current.customer_id} · {SITE[current.site] ?? current.site}{current.city ? ` · ${current.city}` : ""}</p>
+        <h2 className="text-[26px] font-bold leading-tight">{current.name}</h2>
+        <p className="text-[15px] text-ink2">{[current.contact, current.email ?? current.phone].filter(Boolean).join(" · ") || "Aucun contact enregistré"}</p>
+      </div>
+      <Facts items={[
+        ["Montant échu", `${euros(current.amount)} TTC, ${current.invoices.length} facture${current.invoices.length > 1 ? "s" : ""}`],
+        ["Plus ancien retard", `${current.late} jours`],
+        ["Montant recouvrable", `${euros(current.expected)} (${pct(current.expected, current.amount)})`],
+        ["Relances envoyées", "Aucune"],
+      ]} />
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[520px] border-collapse text-base">
+          <thead>
+            <tr className="border-b-2 border-ink text-left text-sm text-mute">
+              <th className="py-2 pr-3 font-extrabold">Facture</th>
+              <th className="py-2 pr-3 font-extrabold">Émise le</th>
+              <th className="py-2 pr-3 font-extrabold">Échéance</th>
+              <th className="py-2 pr-3 text-right font-extrabold">Retard</th>
+              <th className="py-2 pr-3 text-right font-extrabold">Taux de paiement</th>
+              <th className="py-2 text-right font-extrabold">TTC</th>
+            </tr>
+          </thead>
+          <tbody>
+            {current.invoices.map((i) => (
+              <tr key={i.id} className="border-b border-line">
+                <td className="py-2 pr-3 font-bold">{i.id}</td>
+                <td className="py-2 pr-3">{day(i.invoice_date)}</td>
+                <td className="py-2 pr-3">{day(i.due_date)}</td>
+                <td className={`py-2 pr-3 text-right tabular-nums ${i.late > 90 ? "font-bold text-rust" : ""}`}>{i.late} j</td>
+                <td className="py-2 pr-3 text-right tabular-nums">{pct(chanceOf(i.late).paid, chanceOf(i.late).invoices)}</td>
+                <td className="py-2 text-right font-extrabold tabular-nums">{euros(i.amount_ttc)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {current.approved ? (
+        <>
+          {current.approved.text && <MailCard channel={current.approved.channel} to={current.email ?? current.phone} subject={current.approved.subject} text={current.approved.text} />}
+          <p className="text-lg font-extrabold text-ok">Relance validée le {dayAndTime(current.approved.at)}.</p>
+        </>
+      ) : (
+        <MessagePreview key={current.customer_id} kind="relance" id={current.customer_id} name={current.name} amount={current.amount} to={current.email ?? current.phone} approveLabel="Valider la relance" />
+      )}
+      <div><CustomerView id={current.customer_id} /></div>
+    </>
+  );
+}
+
 // What each line of the journal means, in the office's words.
 const ACTION: Record<string, string> = {
   report_sent: "Rapport d'intervention envoyé",
@@ -211,54 +346,69 @@ export default async function OfficePage({ searchParams }: { searchParams: Promi
 
   if (view === "matin") {
     // Sophie's 8:00 list: everything prepared since yesterday that waits for her, most urgent first.
+    // Left, the list; right, exactly what will go out, to whom, and the button to approve it.
     const quoteToday = quoteDrafts.filter((i) => i.draft.status === "draft");
     const invoiceToday = invoices.filter((i) => i.draft.status === "draft");
     const fresh = quotes.filter((q) => !q.sent && q.age <= 2).sort((a, b) => b.amount_ht - a.amount_ht);
     const dueSoon = unbilled.filter((u) => !u.decision && u.days_left <= 7);
     const monday = reminders.list.filter((r) => !r.approved);
-    const sections: { title: string; why: string; all: string; total: number; rows: { href: string; title: string; meta: string; amount: string; alert?: boolean }[] }[] = [
-      { title: "Devis préparés depuis les rapports", why: "Rédigés à partir du rapport du technicien et des règles du contrat.", all: "/bureau?vue=devis", total: quoteToday.length,
-        rows: quoteToday.map((i) => ({ href: `/bureau?vue=devis&d=${i.draft.id}`, title: i.customer?.name ?? "Client inconnu", meta: `Rapport de ${i.technician?.first_name ?? "technicien"}`, amount: euros(Number(i.draft.total_ttc)) })) },
-      { title: "Factures préparées depuis les rapports", why: "Lignes et règles du contrat appliquées, à vérifier avant envoi.", all: "/bureau?vue=factures", total: invoiceToday.length,
-        rows: invoiceToday.map((i) => ({ href: `/bureau?vue=factures&d=${i.draft.id}`, title: i.customer?.name ?? "Client inconnu", meta: `Rapport de ${i.technician?.first_name ?? "technicien"}`, amount: euros(Number(i.draft.total_ttc)) })) },
-      { title: "Devis demandés, encore dans les 2 jours", why: `Envoyés sous 2 jours, ${pct(speed.fast.won, speed.fast.sent)} sont acceptés ; au-delà, ${pct(speed.slow.won, speed.slow.sent)}. L'e-mail d'envoi est prêt.`, all: "/bureau?vue=devis", total: fresh.length,
-        rows: fresh.slice(0, 5).map((q) => ({ href: `/bureau?vue=devis&dv=${q.id}`, title: q.customer_name, meta: `${q.subject ?? "Devis"} · ${q.age === 0 ? "demandé ce matin" : `demandé il y a ${q.age} j`}`, amount: `${euros(q.amount_ht)} HT` })) },
-      { title: "Interventions à facturer cette semaine", why: "Au-delà de six semaines, une intervention n'est plus facturable.", all: "/bureau?vue=factures&expire=7", total: dueSoon.length,
-        rows: dueSoon.slice(0, 5).map((u) => ({ href: `/bureau?vue=factures&v=${u.id}`, title: u.customer_name ?? "Client inconnu", meta: u.days_left <= 1 ? "dernier jour" : `reste ${u.days_left} jours`, amount: euros(u.bill.total_ttc), alert: u.days_left <= 3 })) },
-      { title: "Relances du lundi", why: "Factures échues jamais relancées, par montant recouvrable. La relance est rédigée à l'ouverture.", all: "/bureau?vue=relances", total: monday.length,
-        rows: monday.slice(0, 5).map((r) => ({ href: `/bureau?vue=relances&c=${r.customer_id}`, title: r.name, meta: `${r.invoices.length} facture${r.invoices.length > 1 ? "s" : ""} · retard ${r.late} j · recouvrable à ${pct(r.expected, r.amount)}`, amount: euros(r.amount), alert: r.late > 90 })) },
+    const techName = (u: Unbilled) => (u.technician_id ? names.get(u.technician_id) : null) ?? u.technician_raw ?? "Technicien inconnu";
+    type Item = { key: string; title: string; meta: string; amount: string; alert?: boolean };
+    const groups: { title: string; all: string; total: number; items: Item[] }[] = [
+      { title: "Devis préparés depuis les rapports", all: "/bureau?vue=devis", total: quoteToday.length,
+        items: quoteToday.map((i) => ({ key: `dq:${i.draft.id}`, title: i.customer?.name ?? "Client inconnu", meta: `Rapport de ${i.technician?.first_name ?? "technicien"}`, amount: euros(Number(i.draft.total_ttc)) })) },
+      { title: "Factures préparées depuis les rapports", all: "/bureau?vue=factures", total: invoiceToday.length,
+        items: invoiceToday.map((i) => ({ key: `di:${i.draft.id}`, title: i.customer?.name ?? "Client inconnu", meta: `Rapport de ${i.technician?.first_name ?? "technicien"}`, amount: euros(Number(i.draft.total_ttc)) })) },
+      { title: "Devis à envoyer dans les 2 jours", all: "/bureau?vue=devis", total: fresh.length,
+        items: fresh.map((q) => ({ key: `q:${q.id}`, title: q.customer_name, meta: `${q.subject ?? "Devis"} · ${q.age === 0 ? "demandé ce matin" : `demandé il y a ${q.age} j`}`, amount: `${euros(q.amount_ht)} HT` })) },
+      { title: "Interventions à facturer cette semaine", all: "/bureau?vue=factures&expire=7", total: dueSoon.length,
+        items: dueSoon.slice(0, 8).map((u) => ({ key: `u:${u.id}`, title: u.customer_name ?? "Client inconnu", meta: u.days_left <= 1 ? "dernier jour" : `reste ${u.days_left} jours`, amount: euros(u.bill.total_ttc), alert: u.days_left <= 3 })) },
+      { title: "Relances du lundi", all: "/bureau?vue=relances", total: monday.length,
+        items: monday.slice(0, 8).map((r) => ({ key: `r:${r.customer_id}`, title: r.name, meta: `${r.invoices.length} facture${r.invoices.length > 1 ? "s" : ""} · retard ${r.late} j`, amount: euros(r.amount), alert: r.late > 90 })) },
     ];
+    const keys = groups.flatMap((g) => g.items.map((i) => i.key));
+    const selected = query.m ?? keys[0] ?? "";
+    const [kind, ...rest] = selected.split(":");
+    const id = rest.join(":");
+    let panel: React.ReactNode = <Empty>Rien en attente ce matin.</Empty>;
+    if (kind === "dq" || kind === "di") {
+      const item = drafts.find((i) => String(i.draft.id) === id);
+      if (item) panel = <DraftPanel item={item} />;
+    } else if (kind === "q") {
+      const quote = quotes.find((q) => q.id === id);
+      if (quote) panel = <QuotePanel quote={quote} />;
+    } else if (kind === "u") {
+      const u = unbilled.find((x) => x.id === id);
+      if (u) panel = <UnbilledPanel current={u} tech={techName(u)} back={`/bureau?m=${encodeURIComponent(selected)}`} />;
+    } else if (kind === "r") {
+      const r = reminders.list.find((x) => x.customer_id === id);
+      if (r) panel = <ReminderPanel current={r} chances={reminders.chances} />;
+    }
     body = (
       <>
         <div className="mt-5 max-w-[900px]">
           <h2 className="text-[26px] font-bold">À valider ce matin</h2>
-          <p className="mt-1 text-[17px] text-ink2">Tout ce qui a été préparé depuis hier attend votre accord. Rien ne part sans validation, et chaque décision est notée dans l&apos;historique.</p>
+          <p className="mt-1 text-[17px] text-ink2">Ouvrez une ligne : vous voyez ce qui part, à qui, et vous validez. Rien ne part sans votre accord, chaque décision est notée dans l&apos;historique.</p>
         </div>
-        <div className="mt-4 grid gap-4 lg:grid-cols-2">
-          {sections.map((section) => (
-            <section key={section.title} className="card flex flex-col">
-              <div className="flex items-baseline justify-between gap-3 border-b border-line px-5 py-3.5">
-                <h3 className="text-[19px] font-bold">{section.title} <span className="font-semibold text-mute">{count(section.total)}</span></h3>
-                <Link href={section.all} className="shrink-0 text-[15px] font-bold text-sea underline">Tout voir</Link>
-              </div>
-              <p className="px-5 pt-3 text-[15px] text-ink2">{section.why}</p>
-              <ul className="flex flex-col py-1.5">
-                {section.rows.map((row) => (
-                  <li key={row.href}>
-                    <Link href={row.href} className="flex items-baseline justify-between gap-3 px-5 py-2.5 hover:bg-[#f7f9fc]">
-                      <span className="min-w-0">
-                        <span className="block truncate text-[16px] font-bold">{row.title}</span>
-                        <span className={`block text-[14px] ${row.alert ? "font-bold text-rust" : "text-ink2"}`}>{row.meta}</span>
-                      </span>
-                      <span className="shrink-0 text-[16px] font-bold tabular-nums">{row.amount}</span>
-                    </Link>
-                  </li>
-                ))}
-                {section.rows.length === 0 && <li className="px-5 py-2.5 text-[15px] text-mute">Rien en attente.</li>}
-              </ul>
-            </section>
+        <Split list={<>
+          {groups.map((group) => (
+            <div key={group.title}>
+              <p className="flex items-baseline justify-between gap-2 border-b border-line bg-[#f7f9fc] px-3 py-2 text-[14px] font-extrabold text-ink2">
+                <span>{group.title} <span className="font-semibold text-mute">{count(group.total)}</span></span>
+                <Link href={group.all} className="shrink-0 font-bold text-sea underline">Tout voir</Link>
+              </p>
+              {group.items.map((item) => (
+                <Row key={item.key} href={`/bureau?m=${encodeURIComponent(item.key)}`} current={item.key === selected}>
+                  <RowTop title={item.title} right={item.amount} />
+                  <RowMeta><span className={item.alert ? "font-bold text-rust" : ""}>{item.meta}</span></RowMeta>
+                </Row>
+              ))}
+              {group.items.length === 0 && <p className="border-b border-line px-3 py-2.5 text-[15px] text-mute">Rien en attente.</p>}
+            </div>
           ))}
-        </div>
+        </>}>
+          {panel}
+        </Split>
       </>
     );
   } else if (view === "devis") {
@@ -301,32 +451,7 @@ export default async function OfficePage({ searchParams }: { searchParams: Promi
           {shownDrafts.length + listed.length === 0 && <Empty>Aucun devis pour ces filtres.</Empty>}
         </>}>
           {draft ? <DraftPanel item={draft} /> : quote ? (
-            <>
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <p className="text-[15px] text-mute">Devis {quote.id} · {SITE[quote.site] ?? quote.site} · {QUOTE_SOURCE[quote.source ?? ""] ?? quote.source}</p>
-                  <h2 className="text-[26px] font-bold leading-tight">{quote.customer_name}</h2>
-                  <p className="text-[15px] text-ink2">{quote.city}</p>
-                </div>
-                <PlanChip plan={quote.plan} />
-              </div>
-              <Facts items={[
-                ["Objet", quote.subject ?? "Non renseigné"],
-                ["Montant HT", euros(quote.amount_ht)],
-                ["Demandé le", `${day(quote.requested_on)}, ${quote.age === 0 ? "ce matin" : `il y a ${quote.age} jour${quote.age > 1 ? "s" : ""}`}`],
-                ...(quote.visit_id ? [["Visite d'origine", quote.visit_id] as [string, React.ReactNode]] : []),
-              ]} />
-              {quote.visit_notes && <p className="soft px-4 py-3 text-base"><span className="label block">Constat du technicien</span>{quote.visit_notes}</p>}
-              {quote.sent ? (
-                <>
-                  {quote.sent.detail.text ? <MailCard channel={String(quote.sent.detail.channel ?? "e-mail")} to={(quote.sent.detail.to as string | null) ?? quote.email} subject={String(quote.sent.detail.subject ?? "")} text={String(quote.sent.detail.text)} /> : null}
-                  <p className="text-lg font-extrabold text-ok">Envoi validé le {dayAndTime(quote.sent.at)}.</p>
-                </>
-              ) : (
-                <MessagePreview key={quote.id} kind="devis" id={quote.id} name={quote.customer_name} amount={quote.amount_ht} to={quote.email ?? quote.phone} approveLabel="Valider l'envoi" />
-              )}
-              <div><CustomerView id={quote.customer_id} /></div>
-            </>
+            <QuotePanel quote={quote} />
           ) : <Empty>Rien de sélectionné.</Empty>}
         </Split>
       </>
@@ -373,31 +498,7 @@ export default async function OfficePage({ searchParams }: { searchParams: Promi
           {shownInvoices.filter((i) => i.draft.status !== "draft").map((item) => <Row key={item.draft.id} href={listHref("/bureau", { ...filters, d: String(item.draft.id) })} current={item === draft}><DraftRow item={item} /></Row>)}
         </>}>
           {draft ? <DraftPanel item={draft} /> : current ? (
-            <>
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <p className="text-[15px] text-mute">Intervention non facturée · {current.id} · {JOB_TYPE[current.type] ?? current.type} · {SITE[current.site] ?? current.site}</p>
-                  <h2 className="text-[26px] font-bold leading-tight">{current.customer_name ?? "Client inconnu"}</h2>
-                  <p className="text-[15px] text-ink2">{[current.city, current.equipment_text].filter(Boolean).join(" · ")}</p>
-                </div>
-                <PlanChip plan={current.plan} />
-              </div>
-              <p className="rounded-[10px] border border-[#f3c9a5] bg-[#fff4ea] px-4 py-3 text-base text-[#5a2d10]">
-                Intervention du {day(current.visit_date)}. <strong>{current.days_left <= 1 ? "Dernier jour pour facturer." : `Reste ${current.days_left} jours pour facturer.`}</strong> Au-delà de six semaines, elle n&apos;est plus facturable.
-              </p>
-              {current.notes && <p className="soft px-4 py-3 text-base"><span className="label block">Rapport de {who(current)}, {current.onsite_min} minutes sur place</span>{current.notes}</p>}
-              <BillTable lines={current.bill.lines} ht={current.bill.total_ht} vat={current.bill.vat} ttc={current.bill.total_ttc} />
-              <p className="soft px-4 py-3 text-base"><strong>Règle {planLabel(current.plan)} :</strong> {billSentence(current.type, current.plan)}.</p>
-              {current.decision
-                ? <p className="text-lg font-extrabold text-ok">{current.decision === "visit_invoiced" ? "Facture créée." : "Non facturée."}</p>
-                : (
-                  <div className="flex flex-wrap gap-2.5">
-                    <Decision action="visit_invoiced" target={current.id} back={back} label="Créer la facture" />
-                    <Decision action="visit_not_billed" target={current.id} back={back} label="Ne pas facturer" soft />
-                    <CustomerView id={current.customer_id} />
-                  </div>
-                )}
-            </>
+            <UnbilledPanel current={current} tech={who(current)} back={back} />
           ) : <Empty>Rien de sélectionné.</Empty>}
         </Split>
       </>
@@ -409,7 +510,6 @@ export default async function OfficePage({ searchParams }: { searchParams: Promi
       .sort((a, b) => Number(!!a.approved) - Number(!!b.approved) || (query.tri === "montant" ? b.amount - a.amount : query.tri === "retard" ? b.late - a.late : b.expected - a.expected));
     const shown = listed.slice(0, 120);
     const current: Reminder | undefined = shown.find((r) => r.customer_id === query.c) ?? listed.find((r) => r.customer_id === query.c) ?? shown[0];
-    const chanceOf = (late: number) => reminders.chances.find((c) => late >= c.from && late <= c.to) ?? reminders.chances[reminders.chances.length - 1];
     body = (
       <>
         <p className="mt-4 max-w-[900px] text-[17px] leading-snug">
@@ -443,54 +543,7 @@ export default async function OfficePage({ searchParams }: { searchParams: Promi
           <More shown={shown.length} total={listed.length} />
         </>}>
           {current ? (
-            <>
-              <div>
-                <p className="text-[15px] text-mute">Client {current.customer_id} · {SITE[current.site] ?? current.site}{current.city ? ` · ${current.city}` : ""}</p>
-                <h2 className="text-[26px] font-bold leading-tight">{current.name}</h2>
-                <p className="text-[15px] text-ink2">{[current.contact, current.email ?? current.phone].filter(Boolean).join(" · ") || "Aucun contact enregistré"}</p>
-              </div>
-              <Facts items={[
-                ["Montant échu", `${euros(current.amount)} TTC, ${current.invoices.length} facture${current.invoices.length > 1 ? "s" : ""}`],
-                ["Plus ancien retard", `${current.late} jours`],
-                ["Montant recouvrable", `${euros(current.expected)} (${pct(current.expected, current.amount)})`],
-                ["Relances envoyées", "Aucune"],
-              ]} />
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[520px] border-collapse text-base">
-                  <thead>
-                    <tr className="border-b-2 border-ink text-left text-sm text-mute">
-                      <th className="py-2 pr-3 font-extrabold">Facture</th>
-                      <th className="py-2 pr-3 font-extrabold">Émise le</th>
-                      <th className="py-2 pr-3 font-extrabold">Échéance</th>
-                      <th className="py-2 pr-3 text-right font-extrabold">Retard</th>
-                      <th className="py-2 pr-3 text-right font-extrabold">Taux de paiement</th>
-                      <th className="py-2 text-right font-extrabold">TTC</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {current.invoices.map((i) => (
-                      <tr key={i.id} className="border-b border-line">
-                        <td className="py-2 pr-3 font-bold">{i.id}</td>
-                        <td className="py-2 pr-3">{day(i.invoice_date)}</td>
-                        <td className="py-2 pr-3">{day(i.due_date)}</td>
-                        <td className={`py-2 pr-3 text-right tabular-nums ${i.late > 90 ? "font-bold text-rust" : ""}`}>{i.late} j</td>
-                        <td className="py-2 pr-3 text-right tabular-nums">{pct(chanceOf(i.late).paid, chanceOf(i.late).invoices)}</td>
-                        <td className="py-2 text-right font-extrabold tabular-nums">{euros(i.amount_ttc)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              {current.approved ? (
-                <>
-                  {current.approved.text && <MailCard channel={current.approved.channel} to={current.email ?? current.phone} subject={current.approved.subject} text={current.approved.text} />}
-                  <p className="text-lg font-extrabold text-ok">Relance validée le {dayAndTime(current.approved.at)}.</p>
-                </>
-              ) : (
-                <MessagePreview key={current.customer_id} kind="relance" id={current.customer_id} name={current.name} amount={current.amount} to={current.email ?? current.phone} approveLabel="Valider la relance" />
-              )}
-              <div><CustomerView id={current.customer_id} /></div>
-            </>
+            <ReminderPanel current={current} chances={reminders.chances} />
           ) : <Empty>Rien de sélectionné.</Empty>}
         </Split>
       </>
