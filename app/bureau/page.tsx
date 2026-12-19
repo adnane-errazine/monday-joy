@@ -6,7 +6,7 @@ import { billSentence } from "@/lib/billing";
 import { asPlan, planLabel } from "@/lib/plans";
 import { draftsForOffice, journal, reportSources } from "@/lib/reports";
 import { ticketNumber } from "@/lib/tickets";
-import { trackingPath } from "@/lib/tracking";
+import { staffViewPath } from "@/lib/tracking";
 import { JOB_TYPE, RESULT, SITE, count, dayAndTime, euros, longDay } from "@/lib/words";
 
 export const dynamic = "force-dynamic";
@@ -133,7 +133,7 @@ export default async function OfficePage({ searchParams }: { searchParams: Promi
                     </p>
                   )}
                   <p className="text-[15px] text-ink2">
-                    Une fois validé, le document apparaît sur la <Link href={trackingPath(draft.job_id)} className="underline">page de suivi du client</Link>. Aucun message ne part dans cette démonstration.
+                    Une fois validé, le document apparaît sur la <Link href={staffViewPath(draft.job_id)} className="underline">page du client</Link>. Aucun message ne part dans cette démonstration.
                   </p>
                 </section>
               );

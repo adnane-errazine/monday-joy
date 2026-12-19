@@ -121,7 +121,7 @@ export function ReportForm({ jobId, technicianId, catalogue }: { jobId: string; 
   if (step === "start") {
     return (
       <div className="flex flex-col gap-3">
-        <p className="text-[17px] leading-snug text-ink2">Dites ce que vous avez fait, les pièces posées et le temps passé. Le bureau reçoit la facture préparée.</p>
+        <p className="text-[17px] leading-snug text-ink2">Ce qui a été fait, les pièces, le temps passé.</p>
         <button onClick={startRecording} className="btn btn-primary btn-big">
           <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></svg>
           Dicter le rapport
@@ -191,7 +191,7 @@ export function ReportForm({ jobId, technicianId, catalogue }: { jobId: string; 
 
   return (
     <div className="flex flex-col gap-4">
-      {mode !== "form" && <p className="text-[17px] leading-snug text-ink2">Voici ce qui a été compris. Corrigez si besoin : rien ne part sans votre accord.</p>}
+      {mode !== "form" && <p className="text-[17px] leading-snug text-ink2">Vérifiez, corrigez si besoin, puis envoyez.</p>}
       {alert}
       {transcript && mode !== "form" && <p className="soft px-3.5 py-3 text-[16px] italic leading-snug text-ink2">« {transcript} »</p>}
 

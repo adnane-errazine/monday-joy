@@ -243,3 +243,16 @@ alter table quotes          enable row level security;
 alter table visit_reports   enable row level security;
 alter table drafts          enable row level security;
 alter table action_log      enable row level security;
+
+-- What the customer says about the breakdown, on their ticket page.
+-- Filled in by the customer from the tracking link, or by the person who takes their call.
+create table if not exists ticket_details (
+  job_id     text primary key references jobs(id),
+  symptom    text,
+  stock      text,                       -- are there products inside?
+  since      text,
+  note       text,
+  filled_by  text,                       -- client | bureau
+  updated_at timestamptz default now()
+);
+alter table ticket_details enable row level security;

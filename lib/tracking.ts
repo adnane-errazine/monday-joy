@@ -1,17 +1,26 @@
 import { createHmac } from "node:crypto";
 
-// The customer follows a job from a link: no app, no account.
-// The link alone shows the status and the time slot. A four-digit code sent in the same
-// message unlocks the rest (technician, machine, invoice). The code is derived from the
-// job number and a server secret, so nothing has to be stored.
+// The customer follows their ticket from a link: no app, no account.
+// The page opens with a four-digit code sent in the same message as the link.
+// In this demonstration every ticket opens with the same code, so that anyone can try it.
+// With TRACKING_SECRET set, each ticket gets its own code, derived from the ticket number.
+export const DEMO_PIN = "1234";
+
 export function trackingCode(jobId: string): string {
-  const secret = process.env.TRACKING_SECRET ?? process.env.SUPABASE_SERVICE_ROLE_KEY ?? "";
+  const secret = process.env.TRACKING_SECRET;
+  if (!secret) return DEMO_PIN;
   const number = createHmac("sha256", secret).update(`suivi:${jobId}`).digest().readUInt32BE(0) % 10000;
   return String(number).padStart(4, "0");
 }
 
-export function trackingPath(jobId: string): string {
-  return `/suivi/${jobId}?code=${trackingCode(jobId)}`;
+export function usesDemoPin(): boolean {
+  return !process.env.TRACKING_SECRET;
+}
+
+// Link used inside Brévane, from a ticket: opens the customer's page directly,
+// and marks what is typed there as entered by the office.
+export function staffViewPath(jobId: string): string {
+  return `/suivi/${jobId}?code=${trackingCode(jobId)}&par=bureau`;
 }
 
 // The link goes back the way the request came in: a call gets an SMS, an e-mail gets a reply.

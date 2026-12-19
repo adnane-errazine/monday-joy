@@ -1,11 +1,11 @@
 import Link from "next/link";
 import { db } from "@/lib/db";
-import { trackingPath } from "@/lib/tracking";
 
-export type Role = "technicien" | "planning" | "bureau" | "client";
+export type Role = "technicien" | "planning" | "bureau";
 
-// Header shared by every screen: one platform, one switch between the people who use it.
+// Header of the staff screens: one platform, one switch between the people who use it.
 // There is no login in this demonstration, so the switch is how you change seats.
+// The customer never sees it: their ticket page has its own bare header.
 export async function Shell({ role, children }: { role?: Role; children: React.ReactNode }) {
   const now = new Intl.DateTimeFormat("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" }).format(new Date());
   const waiting = await db().from("drafts").select("id", { count: "exact", head: true }).eq("status", "draft");
@@ -13,7 +13,6 @@ export async function Shell({ role, children }: { role?: Role; children: React.R
     { id: "technicien", label: "Technicien", href: "/technicien" },
     { id: "planning", label: "Planning", href: "/planning" },
     { id: "bureau", label: "Bureau", href: "/bureau", badge: waiting.count ?? 0 },
-    { id: "client", label: "Client", href: trackingPath("PLAN-2026-0008") },
   ];
 
   return (

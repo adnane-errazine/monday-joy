@@ -2,7 +2,6 @@ import Link from "next/link";
 import QRCode from "qrcode";
 import { Shell } from "@/app/components/Shell";
 import { siteUrl } from "@/lib/site";
-import { trackingPath } from "@/lib/tracking";
 
 export const dynamic = "force-dynamic";
 
@@ -14,7 +13,7 @@ export default async function Home() {
     { href: "/technicien", who: "Technicien", what: "Ma tournée, les pièces à prendre, et le rapport dicté à la fin de la visite.", en: "Field technician: today's round, parts to load, spoken visit report" },
     { href: "/planning", who: "Planning", what: "Les interventions classées selon le délai promis au contrat.", en: "Dispatch: jobs ordered by contract deadline" },
     { href: "/bureau", who: "Bureau", what: "Les factures et devis préparés depuis les rapports, à valider.", en: "Office: invoice and quote drafts to approve" },
-    { href: trackingPath("PLAN-2026-0008"), who: "Client", what: "Le lien de suivi reçu par SMS ou par e-mail. Pas de compte à créer.", en: "Customer: tracking link by text or e-mail, no account" },
+    { href: "/suivi/PLAN-2026-0008", who: "Client", what: "La page que reçoit un client pour son ticket, par SMS ou par e-mail. Exemple : ticket 0008, code 1234.", en: "What a customer receives for their ticket: one link, a 4-digit code, no account" },
   ];
 
   return (

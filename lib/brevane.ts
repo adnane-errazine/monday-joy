@@ -18,7 +18,7 @@ export type Job = {
   expected_part: string | null;
   origin_visit_id: string | null;
   dispatch_note: string | null;
-  customer: { id: string; name: string; address: string | null; postal_code: string | null; city: string | null; phone: string | null; chain: string | null } | null;
+  customer: { id: string; name: string; address: string | null; postal_code: string | null; city: string | null; phone: string | null; chain: string | null; contact: string | null } | null;
   customer_name: string;
   machine: { id: string; type: string | null; brand: string | null; model: string | null; location: string | null; refrigerant: string | null; last_leak_check: string | null } | null;
   plan: Plan | null;
@@ -48,7 +48,7 @@ export async function enrichJobs(rows: JobRow[]): Promise<Job[]> {
   const customerIds = [...new Set(rows.map((r) => r.customer_id))];
   const machineIds = [...new Set(rows.map((r) => r.equipment_id).filter(Boolean))] as string[];
   const [customers, machines] = await Promise.all([
-    db().from("customers").select("id, name, address, postal_code, city, phone, chain").in("id", customerIds),
+    db().from("customers").select("id, name, address, postal_code, city, phone, chain, contact").in("id", customerIds),
     db().from("equipment").select("id, type, brand, model, location, refrigerant, last_leak_check, contract_id").in("id", machineIds),
   ]);
   fail(customers.error);

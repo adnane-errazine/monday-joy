@@ -5,7 +5,7 @@ import { WEEK } from "@/lib/brevane";
 import { dispatchBoard, promise, type DispatchRow } from "@/lib/dispatch";
 import { siteUrl } from "@/lib/site";
 import { TICKET, TICKET_ORDER, ticketNumber, type TicketStatus } from "@/lib/tickets";
-import { trackingCode, trackingMessage, trackingPath } from "@/lib/tracking";
+import { staffViewPath, trackingCode, trackingMessage } from "@/lib/tracking";
 import { JOB_TYPE, SITE, longDay, shortDay, slotWords } from "@/lib/words";
 
 export const dynamic = "force-dynamic";
@@ -142,8 +142,9 @@ export default async function PlanningPage({ searchParams }: { searchParams: Pro
                         <summary className="cursor-pointer underline">Message de suivi au client</summary>
                         <p className="mt-1 font-bold">{message.how}</p>
                         <p className="soft mt-1 px-3 py-2">{message.text}</p>
-                        <p className="mt-1 text-ink2">Rien n&apos;est envoyé dans cette démonstration. <Link href={trackingPath(job.id)} className="underline">Voir la page du client</Link></p>
+                        <p className="mt-1 text-ink2">Rien n&apos;est envoyé dans cette démonstration.</p>
                       </details>
+                      <p className="mt-1 text-[15px]"><Link href={staffViewPath(job.id)} className="font-bold underline">Page client</Link> <span className="text-ink2">: la voir, ou la remplir pour un client au téléphone</span></p>
                     </TicketCard>
                   </li>
                 );
