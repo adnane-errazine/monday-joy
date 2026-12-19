@@ -32,7 +32,7 @@ const STATUS = { draft: "À valider", approved: "Validé", rejected: "Refusé" }
 const STATUS_COLOR = { draft: "text-rust", approved: "text-ok", rejected: "text-mute" };
 const PLANS: [string, string][] = [["Premium", "Premium"], ["Confort", "Confort"], ["Essentiel", "Essentiel"], ["aucun", "Sans contrat"]];
 // In the order of the work: a request becomes an intervention, then a quote or an invoice, then a reminder if unpaid.
-const VIEWS = ["interventions", "devis", "factures", "relances", "journal"] as const;
+const VIEWS = ["matin", "interventions", "devis", "factures", "relances", "journal"] as const;
 type View = (typeof VIEWS)[number];
 
 type Query = { vue?: string; d?: string; v?: string; dv?: string; c?: string; t?: string; statut?: string; etat?: string; tri?: string; retard?: string; type?: string; qui?: string; site?: string; contrat?: string; expire?: string; q?: string };
@@ -186,7 +186,7 @@ type LogRow = { id: number; at: string; actor: string; action: string; target: s
 
 export default async function OfficePage({ searchParams }: { searchParams: Promise<Query> }) {
   const query = await searchParams;
-  const view: View = VIEWS.includes(query.vue as View) ? (query.vue as View) : "interventions";
+  const view: View = VIEWS.includes(query.vue as View) ? (query.vue as View) : "matin";
   const [drafts, quotes, unbilled, names, reminders, speed] = await Promise.all([draftsForOffice(), quotesToSend(), unbilledVisits(), technicianNames(), remindersToSend(), quoteSpeed()]);
   const waitingFirst = (a: OfficeDraft, b: OfficeDraft) => Number(b.draft.status === "draft") - Number(a.draft.status === "draft");
   const invoices = drafts.filter((i) => i.draft.kind === "invoice").sort(waitingFirst);
@@ -196,19 +196,72 @@ export default async function OfficePage({ searchParams }: { searchParams: Promi
     (!query.site || row.site === query.site) && (!query.contrat || (row.plan ?? "aucun") === query.contrat) && (!text || (row.customer_name ?? "").toLowerCase().includes(text));
 
   const tabs = [
-    { href: "/bureau", label: "Interventions", on: view === "interventions" },
+    { href: "/bureau", label: "À valider", count: quoteDrafts.filter((i) => i.draft.status === "draft").length + invoices.filter((i) => i.draft.status === "draft").length + quotes.filter((q) => !q.sent && q.age <= 2).length + unbilled.filter((u) => !u.decision && u.days_left <= 7).length, on: view === "matin" },
+    { href: "/bureau?vue=interventions", label: "Interventions", on: view === "interventions" },
     { href: "/bureau?vue=devis", label: "Devis", count: quoteDrafts.filter((i) => i.draft.status === "draft").length + quotes.filter((q) => !q.sent).length, on: view === "devis" },
     { href: "/bureau?vue=factures", label: "Factures", count: invoices.filter((i) => i.draft.status === "draft").length + unbilled.filter((u) => !u.decision).length, on: view === "factures" },
     { href: "/bureau?vue=relances", label: "Relances", count: reminders.list.filter((r) => !r.approved).length, on: view === "relances" },
     { href: "/bureau?vue=journal", label: "Historique", on: view === "journal" },
   ];
-  const filters = { vue: view === "interventions" ? undefined : view, tri: query.tri, site: query.site, contrat: query.contrat, expire: query.expire, etat: query.etat, retard: query.retard, type: query.type, qui: query.qui, q: query.q };
+  const filters = { vue: view === "matin" ? undefined : view, tri: query.tri, site: query.site, contrat: query.contrat, expire: query.expire, etat: query.etat, retard: query.retard, type: query.type, qui: query.qui, q: query.q };
   const siteFilter = { name: "site", label: "Agence", value: query.site ?? "", options: Object.entries(SITE) };
   const sortFilter = (options: [string, string][]) => ({ name: "tri", label: "Trier par", value: query.tri && options.some(([v]) => v === query.tri) ? query.tri : options[0][0], options, any: null });
 
   let body: React.ReactNode;
 
-  if (view === "devis") {
+  if (view === "matin") {
+    // Sophie's 8:00 list: everything prepared since yesterday that waits for her, most urgent first.
+    const quoteToday = quoteDrafts.filter((i) => i.draft.status === "draft");
+    const invoiceToday = invoices.filter((i) => i.draft.status === "draft");
+    const fresh = quotes.filter((q) => !q.sent && q.age <= 2).sort((a, b) => b.amount_ht - a.amount_ht);
+    const dueSoon = unbilled.filter((u) => !u.decision && u.days_left <= 7);
+    const monday = reminders.list.filter((r) => !r.approved);
+    const sections: { title: string; why: string; all: string; total: number; rows: { href: string; title: string; meta: string; amount: string; alert?: boolean }[] }[] = [
+      { title: "Devis préparés depuis les rapports", why: "Rédigés à partir du rapport du technicien et des règles du contrat.", all: "/bureau?vue=devis", total: quoteToday.length,
+        rows: quoteToday.map((i) => ({ href: `/bureau?vue=devis&d=${i.draft.id}`, title: i.customer?.name ?? "Client inconnu", meta: `Rapport de ${i.technician?.first_name ?? "technicien"}`, amount: euros(Number(i.draft.total_ttc)) })) },
+      { title: "Factures préparées depuis les rapports", why: "Lignes et règles du contrat appliquées, à vérifier avant envoi.", all: "/bureau?vue=factures", total: invoiceToday.length,
+        rows: invoiceToday.map((i) => ({ href: `/bureau?vue=factures&d=${i.draft.id}`, title: i.customer?.name ?? "Client inconnu", meta: `Rapport de ${i.technician?.first_name ?? "technicien"}`, amount: euros(Number(i.draft.total_ttc)) })) },
+      { title: "Devis demandés, encore dans les 2 jours", why: `Envoyés sous 2 jours, ${pct(speed.fast.won, speed.fast.sent)} sont acceptés ; au-delà, ${pct(speed.slow.won, speed.slow.sent)}. L'e-mail d'envoi est prêt.`, all: "/bureau?vue=devis", total: fresh.length,
+        rows: fresh.slice(0, 5).map((q) => ({ href: `/bureau?vue=devis&dv=${q.id}`, title: q.customer_name, meta: `${q.subject ?? "Devis"} · ${q.age === 0 ? "demandé ce matin" : `demandé il y a ${q.age} j`}`, amount: `${euros(q.amount_ht)} HT` })) },
+      { title: "Interventions à facturer cette semaine", why: "Au-delà de six semaines, une intervention n'est plus facturable.", all: "/bureau?vue=factures&expire=7", total: dueSoon.length,
+        rows: dueSoon.slice(0, 5).map((u) => ({ href: `/bureau?vue=factures&v=${u.id}`, title: u.customer_name ?? "Client inconnu", meta: u.days_left <= 1 ? "dernier jour" : `reste ${u.days_left} jours`, amount: euros(u.bill.total_ttc), alert: u.days_left <= 3 })) },
+      { title: "Relances du lundi", why: "Factures échues jamais relancées, par montant recouvrable. La relance est rédigée à l'ouverture.", all: "/bureau?vue=relances", total: monday.length,
+        rows: monday.slice(0, 5).map((r) => ({ href: `/bureau?vue=relances&c=${r.customer_id}`, title: r.name, meta: `${r.invoices.length} facture${r.invoices.length > 1 ? "s" : ""} · retard ${r.late} j · recouvrable à ${pct(r.expected, r.amount)}`, amount: euros(r.amount), alert: r.late > 90 })) },
+    ];
+    body = (
+      <>
+        <div className="mt-5 max-w-[900px]">
+          <h2 className="text-[26px] font-bold">À valider ce matin</h2>
+          <p className="mt-1 text-[17px] text-ink2">Tout ce qui a été préparé depuis hier attend votre accord. Rien ne part sans validation, et chaque décision est notée dans l&apos;historique.</p>
+        </div>
+        <div className="mt-4 grid gap-4 lg:grid-cols-2">
+          {sections.map((section) => (
+            <section key={section.title} className="card flex flex-col">
+              <div className="flex items-baseline justify-between gap-3 border-b border-line px-5 py-3.5">
+                <h3 className="text-[19px] font-bold">{section.title} <span className="font-semibold text-mute">{count(section.total)}</span></h3>
+                <Link href={section.all} className="shrink-0 text-[15px] font-bold text-sea underline">Tout voir</Link>
+              </div>
+              <p className="px-5 pt-3 text-[15px] text-ink2">{section.why}</p>
+              <ul className="flex flex-col py-1.5">
+                {section.rows.map((row) => (
+                  <li key={row.href}>
+                    <Link href={row.href} className="flex items-baseline justify-between gap-3 px-5 py-2.5 hover:bg-[#f7f9fc]">
+                      <span className="min-w-0">
+                        <span className="block truncate text-[16px] font-bold">{row.title}</span>
+                        <span className={`block text-[14px] ${row.alert ? "font-bold text-rust" : "text-ink2"}`}>{row.meta}</span>
+                      </span>
+                      <span className="shrink-0 text-[16px] font-bold tabular-nums">{row.amount}</span>
+                    </Link>
+                  </li>
+                ))}
+                {section.rows.length === 0 && <li className="px-5 py-2.5 text-[15px] text-mute">Rien en attente.</li>}
+              </ul>
+            </section>
+          ))}
+        </div>
+      </>
+    );
+  } else if (view === "devis") {
     // To send first. Among them, the requests still inside the 2-day window, then the biggest amounts.
     const listed = quotes
       .filter((q) => fits(q) && keepState(query.etat, !!q.sent))
@@ -453,10 +506,10 @@ export default async function OfficePage({ searchParams }: { searchParams: Promi
         : RANK[a.status] - RANK[b.status] || Number(b.job.priority === "P1") - Number(a.job.priority === "P1") || when(a).localeCompare(when(b)));
     const shown = rows.slice(0, 120);
     const current = shown.find((row) => row.job.id === query.t) ?? rows.find((row) => row.job.id === query.t) ?? shown[0];
-    const keep = { statut: query.statut, site: query.site, retard: query.retard, tri: query.tri, q: query.q };
+    const keep = { vue: "interventions", statut: query.statut, site: query.site, retard: query.retard, tri: query.tri, q: query.q };
     body = (
       <>
-        <Filters action="/bureau" search={{ value: query.q ?? "", placeholder: "Client ou n° d'intervention" }} filters={[
+        <Filters action="/bureau" keep={{ vue: "interventions" }} search={{ value: query.q ?? "", placeholder: "Client ou n° d'intervention" }} filters={[
           { name: "statut", label: "Statut", value: query.statut ?? "", options: TICKET_ORDER.filter((s) => all.some((r) => r.status === s)).map((s) => [s, TICKET[s].label]) },
           { name: "retard", label: "Urgence", value: query.retard ?? "", any: "Toutes", options: [["urgent", "Urgentes"], ["normal", "Non urgentes"]] },
           siteFilter,

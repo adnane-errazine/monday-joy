@@ -81,7 +81,7 @@ export async function quoteBelongsTo(quoteId: string, customerId: string): Promi
 }
 
 // A request sent from the customer's space: a new intervention to plan, with what the customer says.
-export async function createRequest(input: { customerId: string; equipmentId: string | null; urgent: boolean }): Promise<string> {
+export async function createRequest(input: { customerId: string; equipmentId: string | null; urgent: boolean; type?: string }): Promise<string> {
   const customer = await db().from("customers").select("id, name, site").eq("id", input.customerId).maybeSingle();
   fail(customer.error);
   if (!customer.data) throw new Error("Client inconnu");
@@ -92,7 +92,7 @@ export async function createRequest(input: { customerId: string; equipmentId: st
     const id = `DEM-2026-${String(next).padStart(4, "0")}`;
     const inserted = await db().from("jobs").insert({
       id, planned_date: null, slot: null, site: customer.data.site, customer_id: customer.data.id, customer_name: customer.data.name,
-      equipment_id: input.equipmentId, type: "depannage", priority: input.urgent ? "P1" : "P2", technician_id: null, status: "a_planifier", channel: "portail",
+      equipment_id: input.equipmentId, type: input.type ?? "depannage", priority: input.urgent ? "P1" : "P2", technician_id: null, status: "a_planifier", channel: "portail",
     });
     if (!inserted.error) return id;
     if (inserted.error.code !== "23505") fail(inserted.error); // 23505: that number was just taken, try the next one

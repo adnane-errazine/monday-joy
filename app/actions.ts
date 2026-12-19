@@ -78,6 +78,18 @@ export async function sendRequest(formData: FormData) {
   redirect(`${back}${back.includes("?") ? "&" : "?"}demande=${jobId}`);
 }
 
+// From the customer's space: the customer asks for the legal leak check of the machines that are due.
+export async function requestLeakCheck(formData: FormData) {
+  const { id: customerId, back } = await actingCustomer(formData);
+  const machines = String(formData.get("machines") ?? "").split(",").filter(Boolean);
+  if (machines.length === 0) throw new Error("Aucune machine à contrôler");
+  const jobId = await createRequest({ customerId, equipmentId: machines[0], urgent: false, type: "controle_etancheite" });
+  await recordDecision("request_created", jobId, { customer_id: customerId, leak_check: machines }, "client");
+  await saveCustomerDetails(jobId, { symptom: null, stock: null, since: null, note: `Contrôle d'étanchéité demandé pour ${machines.length} machine${machines.length > 1 ? "s" : ""}.`, filledBy: "client" });
+  revalidatePath("/espace-client");
+  redirect(`${back}${back.includes("?") ? "&" : "?"}demande=${jobId}`);
+}
+
 // From the customer's space: the customer accepts a quote.
 export async function acceptOffer(formData: FormData) {
   const { id: customerId, back } = await actingCustomer(formData);

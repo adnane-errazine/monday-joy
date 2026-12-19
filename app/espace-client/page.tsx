@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { acceptOffer, customerLogin, sendRequest } from "@/app/actions";
+import { acceptOffer, customerLogin, requestLeakCheck, sendRequest } from "@/app/actions";
 import { DEMO_CUSTOMER, customerCode } from "@/lib/access";
 import { ChoiceChips } from "@/app/components/ChoiceChips";
 import { PlanChip } from "@/app/components/PlanBand";
@@ -195,6 +195,22 @@ export default async function CustomerSpace({ searchParams }: { searchParams: Pr
             </ul>
           )}
         </Section>
+
+        {machines.some((m) => m.leak_check_due) && (
+          <section className="card flex flex-col gap-3 border-[#f3c9a5] bg-[#fff8f1] px-5 py-4">
+            <p className="text-[19px] font-bold">Contrôle d&apos;étanchéité obligatoire</p>
+            <p className="text-[16px] leading-snug">
+              {machines.filter((m) => m.leak_check_due).length === 1 ? "Une de vos machines doit être contrôlée" : `${machines.filter((m) => m.leak_check_due).length} de vos machines doivent être contrôlées`} (obligation légale de l&apos;exploitant) :{" "}
+              {machines.filter((m) => m.leak_check_due).map((m) => [m.type, m.location].filter(Boolean).join(", ")).join(" · ")}.
+            </p>
+            <form action={requestLeakCheck} className="flex flex-wrap items-center gap-3">
+              <input type="hidden" name="customerId" value={customer.id} />{preview && <input type="hidden" name="apercu" value="1" />}
+              <input type="hidden" name="machines" value={machines.filter((m) => m.leak_check_due).map((m) => m.id).join(",")} />
+              <button className="btn btn-primary">Demander le contrôle</button>
+              <span className="text-[16px] text-ink2">{euros(leakPrice)} HT par machine, soit {euros(leakPrice * machines.filter((m) => m.leak_check_due).length)} HT</span>
+            </form>
+          </section>
+        )}
 
         <Section title="Mes équipements">
           <ul className="card divide-y divide-line">
