@@ -47,6 +47,13 @@ export async function acceptLeakCheck(formData: FormData) {
   revalidatePath("/technicien");
 }
 
+// The office sent a customer the link and code of their space (WhatsApp, SMS or copied): noted in the history.
+export async function logAccessSent(customerId: string, channel: "whatsapp" | "sms" | "copie") {
+  if (!customerId) return;
+  await recordDecision("access_sent", customerId, { channel });
+  revalidatePath("/bureau");
+}
+
 // The customer's space: whose space this form acts for. The customer travels in the page address
 // (demonstration: no account, no cookie); the back-office preview keeps its banner.
 async function actingCustomer(formData: FormData): Promise<{ id: string; back: string }> {

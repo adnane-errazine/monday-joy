@@ -20,7 +20,7 @@ export async function everyRow<T>(table: string, columns: string, orderBy: strin
 
 // What the office already decided in the app, by kind of decision. The exports are never rewritten:
 // a decision is one line in the journal, and the lists read it back.
-export type OfficeAction = "visit_invoiced" | "visit_not_billed" | "quote_sent" | "collection_approved" | "quote_accepted" | "leak_check_accepted" | "request_created";
+export type OfficeAction = "visit_invoiced" | "visit_not_billed" | "quote_sent" | "collection_approved" | "quote_accepted" | "leak_check_accepted" | "request_created" | "access_sent";
 export const OFFICE_ACTIONS: OfficeAction[] = ["visit_invoiced", "visit_not_billed", "quote_sent"];
 
 export type Decision = { action: string; at: string; detail: Record<string, unknown> };

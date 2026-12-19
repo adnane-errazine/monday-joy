@@ -57,7 +57,7 @@ export async function customerPortal(customerId: string) {
   ];
 
   return {
-    customer: { id: c.id as string, name: c.name as string, contact: c.contact as string | null, email: c.email as string | null, site: c.site as string,
+    customer: { id: c.id as string, name: c.name as string, contact: c.contact as string | null, email: c.email as string | null, phone: c.phone as string | null, site: c.site as string,
       address: [c.address, [c.postal_code, c.city].filter(Boolean).join(" ")].filter(Boolean).join(", ") },
     plan, promise: plan ? COVERAGE[plan].promise : null,
     interventions,

@@ -8,14 +8,15 @@ import { billSentence, type BillLine } from "@/lib/billing";
 import { technicianNames } from "@/lib/brevane";
 import { quoteSpeed, remindersToSend, type Chance, type Reminder } from "@/lib/collections";
 import { db } from "@/lib/db";
-import { QUOTE_SOURCE, quotesToSend, unbilledVisits, type QuoteToSend, type Unbilled } from "@/lib/office";
+import { QUOTE_SOURCE, decided, quotesToSend, unbilledVisits, type QuoteToSend, type Unbilled } from "@/lib/office";
 import { asPlan, planLabel } from "@/lib/plans";
 import { draftsForOffice } from "@/lib/reports";
 import { ticketNumber } from "@/lib/tickets";
 import { JOB_TYPE, RESULT, SITE, count, dayAndTime, euros, longDay } from "@/lib/words";
 import { MailCard, MessagePreview } from "./MessagePreview";
 import { SendAccess } from "./SendAccess";
-import { accessMessage } from "@/lib/access";
+import { accessMessage, customerCode } from "@/lib/access";
+import { customerPortal } from "@/lib/portal";
 import { siteUrl } from "@/lib/site";
 import { TicketPanel } from "@/app/components/TicketPanel";
 import { TicketLine, matches } from "@/app/components/TicketLine";
@@ -32,7 +33,7 @@ const STATUS = { draft: "À valider", approved: "Validé", rejected: "Refusé" }
 const STATUS_COLOR = { draft: "text-rust", approved: "text-ok", rejected: "text-mute" };
 const PLANS: [string, string][] = [["Premium", "Premium"], ["Confort", "Confort"], ["Essentiel", "Essentiel"], ["aucun", "Sans contrat"]];
 // In the order of the work: a request becomes an intervention, then a quote or an invoice, then a reminder if unpaid.
-const VIEWS = ["matin", "interventions", "devis", "factures", "relances", "journal"] as const;
+const VIEWS = ["matin", "interventions", "clients", "devis", "factures", "relances", "journal"] as const;
 type View = (typeof VIEWS)[number];
 
 type Query = { vue?: string; m?: string; d?: string; v?: string; dv?: string; c?: string; t?: string; statut?: string; etat?: string; tri?: string; retard?: string; type?: string; qui?: string; site?: string; contrat?: string; expire?: string; q?: string };
@@ -161,9 +162,16 @@ function DraftRow({ item }: { item: OfficeDraft }) {
 }
 
 // What the customer sees, opened from the back-office.
-function CustomerView({ id }: { id: string | null }) {
+// Next to it, the access to send: link, customer number and code, by WhatsApp or SMS.
+async function CustomerView({ id, open = false }: { id: string | null; open?: boolean }) {
   if (!id) return null;
-  return <Link href={`/espace-client?client=${encodeURIComponent(id)}&apercu=1`} className="btn btn-soft">Voir l&apos;espace client</Link>;
+  const [{ data }, base] = await Promise.all([db().from("customers").select("contact, phone").eq("id", id).maybeSingle(), siteUrl()]);
+  return (
+    <div className="flex w-full flex-wrap items-start gap-2.5">
+      <Link href={`/espace-client?client=${encodeURIComponent(id)}&apercu=1`} className="btn btn-soft">Voir l&apos;espace client</Link>
+      <SendAccess customerId={id} phone={data?.phone ?? null} text={accessMessage(base, { id, contact: data?.contact ?? null })} open={open} />
+    </div>
+  );
 }
 
 // To do or done: the same choice on every list, combined with the other filters.
@@ -315,6 +323,7 @@ const ACTION: Record<string, string> = {
   collection_approved: "Relance validée",
   details_added: "Précisions sur la panne ajoutées",
   leak_check_accepted: "Contrôle d'étanchéité accepté",
+  access_sent: "Accès client envoyé",
 };
 
 type LogRow = { id: number; at: string; actor: string; action: string; target: string; detail: Record<string, unknown> | null };
@@ -333,6 +342,7 @@ export default async function OfficePage({ searchParams }: { searchParams: Promi
   const tabs = [
     { href: "/bureau", label: "À valider", count: quoteDrafts.filter((i) => i.draft.status === "draft").length + invoices.filter((i) => i.draft.status === "draft").length + quotes.filter((q) => !q.sent && q.age <= 2).length + unbilled.filter((u) => !u.decision && u.days_left <= 7).length, on: view === "matin" },
     { href: "/bureau?vue=interventions", label: "Interventions", on: view === "interventions" },
+    { href: "/bureau?vue=clients", label: "Clients", on: view === "clients" },
     { href: "/bureau?vue=devis", label: "Devis", count: quoteDrafts.filter((i) => i.draft.status === "draft").length + quotes.filter((q) => !q.sent).length, on: view === "devis" },
     { href: "/bureau?vue=factures", label: "Factures", count: invoices.filter((i) => i.draft.status === "draft").length + unbilled.filter((u) => !u.decision).length, on: view === "factures" },
     { href: "/bureau?vue=relances", label: "Relances", count: reminders.list.filter((r) => !r.approved).length, on: view === "relances" },
@@ -548,8 +558,74 @@ export default async function OfficePage({ searchParams }: { searchParams: Promi
         </Split>
       </>
     );
+  } else if (view === "clients") {
+    // Look up any customer: what they have open with Brévane, and their access to send.
+    const search = (query.q ?? "").trim().replace(/[,()%]/g, " ").trim();
+    let found: { id: string; name: string; city: string | null; site: string; phone: string | null }[] = [];
+    if (search) {
+      const { data, error } = await db().from("customers").select("id, name, city, site, phone").or(`name.ilike.%${search}%,id.ilike.%${search}%,phone.ilike.%${search}%`).order("name").limit(60);
+      if (error) throw new Error(error.message);
+      found = data ?? [];
+    } else {
+      // Without a search: the customers with a visit this week, newest requests first.
+      const { data: jobs, error } = await db().from("jobs").select("customer_id, planned_date").order("planned_date", { nullsFirst: true });
+      if (error) throw new Error(error.message);
+      const ids = [...new Set((jobs ?? []).map((j) => j.customer_id as string))];
+      const { data, error: e2 } = await db().from("customers").select("id, name, city, site, phone").in("id", ids);
+      if (e2) throw new Error(e2.message);
+      const rank = new Map(ids.map((id, i) => [id, i]));
+      found = (data ?? []).sort((a, b) => (rank.get(a.id) ?? 0) - (rank.get(b.id) ?? 0));
+    }
+    const listed = found.filter((c) => !query.site || c.site === query.site);
+    const selectedId = query.c ?? listed[0]?.id;
+    const [portal, accesses] = await Promise.all([selectedId ? customerPortal(selectedId) : null, decided("access_sent")]);
+    body = (
+      <>
+        <Filters action="/bureau" keep={{ vue: "clients" }} search={{ value: query.q ?? "", placeholder: "Nom, n° client ou téléphone" }} filters={[siteFilter]} />
+        <Split list={<>
+          <ListLabel>{search ? `Résultats : ${count(listed.length)}` : `Clients avec une intervention cette semaine : ${count(listed.length)}`}</ListLabel>
+          {listed.map((c) => (
+            <Row key={c.id} href={listHref("/bureau", { vue: "clients", q: query.q, site: query.site, c: c.id })} current={c.id === selectedId}>
+              <RowTop title={c.name} />
+              <RowMeta><span>{c.id}</span><span>{c.city}</span>{accesses.has(c.id) && <span className="font-bold text-ok">Accès envoyé</span>}</RowMeta>
+            </Row>
+          ))}
+          {listed.length === 0 && <Empty>Aucun client trouvé.</Empty>}
+        </>}>
+          {portal ? (
+            <>
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <p className="text-[15px] text-mute">Client {portal.customer.id} · {SITE[portal.customer.site] ?? portal.customer.site}</p>
+                  <h2 className="text-[26px] font-bold leading-tight">{portal.customer.name}</h2>
+                  <p className="text-[15px] text-ink2">{portal.customer.address}</p>
+                </div>
+                <PlanChip plan={portal.plan} />
+              </div>
+              <Facts items={[
+                ["Contact", portal.customer.contact ?? "Non renseigné"],
+                ["Téléphone", portal.customer.phone ?? "Non renseigné"],
+                ["E-mail", portal.customer.email ?? "Non renseigné"],
+                ["Interventions en cours", count(portal.interventions.filter((i) => i.status !== "facture").length)],
+                ["Devis en attente", `${count(portal.offers.filter((o) => !o.accepted_at).length)} · ${euros(portal.offers.filter((o) => !o.accepted_at).reduce((sum, o) => sum + o.amount_ttc, 0))} TTC`],
+                ["À régler", `${euros(portal.invoices.reduce((sum, i) => sum + i.amount_ttc, 0))} TTC · ${count(portal.invoices.filter((i) => i.late > 0).length)} en retard`],
+              ]} />
+              <div className="flex flex-col gap-2.5 rounded-[12px] border border-line p-4">
+                <p className="text-[19px] font-bold">Accès à l&apos;espace client</p>
+                <Facts items={[
+                  ["Identifiant", portal.customer.id],
+                  ["Code", customerCode(portal.customer.id)],
+                  ["Dernier envoi", accesses.get(portal.customer.id) ? `${dayAndTime(accesses.get(portal.customer.id)!.at)}, par ${accesses.get(portal.customer.id)!.detail.channel === "whatsapp" ? "WhatsApp" : accesses.get(portal.customer.id)!.detail.channel === "sms" ? "SMS" : "copie"}` : "Jamais envoyé"],
+                ]} />
+                <CustomerView id={portal.customer.id} open />
+              </div>
+            </>
+          ) : <Empty>Cherchez un client par son nom, son numéro ou son téléphone.</Empty>}
+        </Split>
+      </>
+    );
   } else if (view === "interventions") {
-    const [all, base] = await Promise.all([allTickets(), siteUrl()]);
+    const all = await allTickets();
     // What needs someone first: new requests to plan (urgent first), then visits under way, waiting for a part, planned, done.
     const RANK: Record<string, number> = { a_planifier: 0, en_cours: 1, attente_piece: 2, planifie: 3, rapport_envoye: 4, facture: 5 };
     const when = (row: (typeof all)[number]) => `${row.job.planned_date ?? ""} ${row.job.slot ?? ""}`;
@@ -576,7 +652,6 @@ export default async function OfficePage({ searchParams }: { searchParams: Promi
           {current ? (
             <TicketPanel row={current}>
               <CustomerView id={current.job.customer?.id ?? null} />
-              {current.job.customer && <SendAccess phone={current.job.customer.phone} text={accessMessage(base, { id: current.job.customer.id, contact: current.job.customer.contact })} />}
             </TicketPanel>
           ) : <Empty>Rien de sélectionné.</Empty>}
         </Split>
@@ -588,6 +663,7 @@ export default async function OfficePage({ searchParams }: { searchParams: Promi
       factures: ["visit_invoiced", "visit_not_billed", "draft_approved", "draft_rejected"],
       relances: ["collection_approved"],
       interventions: ["report_sent", "details_added", "leak_check_accepted", "request_created"],
+      clients: ["access_sent", "request_created", "quote_accepted"],
     };
     let log = db().from("action_log").select("id, at, actor, action, target, detail").order("at", { ascending: false }).limit(200);
     if (query.type && GROUPS[query.type]) log = log.in("action", GROUPS[query.type]);
@@ -603,13 +679,14 @@ export default async function OfficePage({ searchParams }: { searchParams: Promi
       if (row.action === "quote_sent" && detail.customer) return `Devis ${row.target}, ${detail.customer}${detail.edited ? ", message modifié" : ""}`;
       if (row.action.startsWith("draft_")) return `Brouillon n° ${row.target}`;
       if (row.action === "quote_accepted") return `Devis n° ${row.target}`;
+      if (row.action === "access_sent") return `${row.target}, par ${detail.channel === "whatsapp" ? "WhatsApp" : detail.channel === "sms" ? "SMS" : "copie du message"}`;
       if (row.action === "report_sent" || row.action === "details_added" || row.action === "leak_check_accepted" || row.action === "request_created") return `Intervention ${ticketNumber(row.target)}${row.action === "leak_check_accepted" ? `, ${euros(Number(detail.amount_ht ?? 0))} HT` : ""}`;
       return row.target;
     };
     body = (
       <>
       <Filters action="/bureau" keep={{ vue: "journal" }} filters={[
-        { name: "type", label: "Type", value: query.type ?? "", options: [["devis", "Devis"], ["factures", "Factures"], ["relances", "Relances"], ["interventions", "Interventions"]] },
+        { name: "type", label: "Type", value: query.type ?? "", options: [["devis", "Devis"], ["factures", "Factures"], ["relances", "Relances"], ["interventions", "Interventions"], ["clients", "Clients"]] },
         { name: "qui", label: "Par", value: query.qui ?? "", options: [["bureau", "Back-office"], ["technicien", "Technicien"], ["client", "Client"]] },
       ]} />
       <section className="card mt-4 overflow-x-auto">
