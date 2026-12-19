@@ -256,3 +256,66 @@ create table if not exists ticket_details (
   updated_at timestamptz default now()
 );
 alter table ticket_details enable row level security;
+
+-- ---------- Office tabs: collections, work to invoice, new requests ----------
+-- The exports stop on 1 December 2026: that day is "today" for every delay computed below.
+-- security_invoker: the views obey the row level security of their tables, so only the server reads them.
+
+-- A ticket created from a new request has no technician yet (status 'a_planifier').
+alter table jobs add column if not exists channel    text;
+alter table jobs add column if not exists created_at timestamptz;
+
+-- Customers who wrote to accounting that an invoice is wrong (from the compta@ mailbox).
+create table if not exists invoice_disputes (
+  invoice_id  text primary key,
+  received_on date,
+  sender      text,
+  message     text
+);
+alter table invoice_disputes enable row level security;
+
+-- Unpaid invoices past their due date, one row per customer.
+create or replace view receivables with (security_invoker = true) as
+with open as (
+  select id, customer_id, site, amount_ttc, coalesce(reminders, 0) as reminders, (date '2026-12-01' - due_date) as days_late
+  from invoices
+  where paid_on is null and due_date < date '2026-12-01' and customer_id is not null
+), best_plan as (
+  select customer_id, min(case plan when 'Premium' then 1 when 'Confort' then 2 else 3 end) as rank
+  from contracts where status = 'actif' group by customer_id
+)
+select o.customer_id, max(o.site) as site, c.name, c.chain, c.city,
+       case p.rank when 1 then 'Premium' when 2 then 'Confort' when 3 then 'Essentiel' end as plan,
+       count(*)::int as invoices, sum(o.amount_ttc)::float8 as total_ttc,
+       max(o.days_late)::int as oldest_days, max(o.reminders)::int as max_reminders,
+       (count(*) filter (where o.reminders = 0))::int as never_reminded,
+       coalesce(sum(o.amount_ttc) filter (where o.reminders = 0), 0)::float8 as never_reminded_ttc,
+       (count(*) filter (where o.days_late > 90))::int as over_90,
+       coalesce(sum(o.amount_ttc) filter (where o.days_late > 90), 0)::float8 as over_90_ttc,
+       (count(d.invoice_id))::int as disputed
+from open o
+left join customers c on c.id = o.customer_id
+left join best_plan p on p.customer_id = o.customer_id
+left join invoice_disputes d on d.invoice_id = o.id
+group by o.customer_id, c.name, c.chain, c.city, p.rank;
+
+-- Finished visits of the last six weeks that no invoice refers to.
+-- Paris visits carry their contract; Lyon paper slips do not, so the customer's active contract is used.
+create or replace view unbilled_visits with (security_invoker = true) as
+with best_plan as (
+  select customer_id, min(case plan when 'Premium' then 1 when 'Confort' then 2 else 3 end) as rank
+  from contracts where status = 'actif' group by customer_id
+)
+select v.id, v.site, v.customer_id, c.name as customer_name, c.city, v.type, v.visit_date,
+       coalesce(v.onsite_min, 0) as onsite_min, v.technician_id, v.technician_raw, v.notes, v.equipment_text,
+       coalesce(ct.plan, case when v.site = 'lyon' then (case p.rank when 1 then 'Premium' when 2 then 'Confort' when 3 then 'Essentiel' end) end) as plan,
+       (42 - (date '2026-12-01' - v.visit_date))::int as days_left,
+       coalesce((select jsonb_agg(jsonb_build_object('ref', vp.part_ref, 'label', pa.label, 'qty', vp.qty, 'sell_price', pa.sell_price))
+                 from visit_parts vp join parts pa on pa.ref = vp.part_ref where vp.visit_id = v.id), '[]'::jsonb) as parts
+from visits v
+left join customers c on c.id = v.customer_id
+left join contracts ct on ct.id = v.contract_id
+left join best_plan p on p.customer_id = v.customer_id
+where v.status = 'terminee' and v.type in ('depannage', 'revisite', 'preventive')
+  and v.visit_date > date '2026-12-01' - 42 and v.visit_date < date '2026-12-01'
+  and not exists (select 1 from invoices i where i.visit_id = v.id);

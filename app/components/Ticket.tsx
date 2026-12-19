@@ -14,7 +14,7 @@ export function TicketCard({ number, status, plan, urgent, title, what, when, al
   return (
     <article className="card px-4 py-3.5">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-[15px] font-extrabold text-mute">Ticket {number}</span>
+        <span className="text-[15px] font-extrabold text-mute">Intervention n° {number}</span>
         <StatusChip status={status} />
         {urgent && <span className="chip bg-orange">Urgent</span>}
         <span className="ml-auto"><PlanChip plan={plan} /></span>

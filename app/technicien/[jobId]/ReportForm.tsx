@@ -227,7 +227,7 @@ export function ReportForm({ jobId, technicianId, catalogue }: { jobId: string; 
       <textarea id="summary" value={summary} onChange={(e) => setSummary(e.target.value)} rows={3} className={field} />
 
       <button onClick={submit} disabled={sending} className="btn btn-primary btn-big mt-1">
-        {sending ? "Envoi…" : "Envoyer au bureau"}
+        {sending ? "Envoi…" : "Envoyer le rapport"}
       </button>
       <button onClick={() => { setStep("start"); setMessage(null); }} className="self-center text-[15px] text-ink2 underline">Recommencer</button>
     </div>

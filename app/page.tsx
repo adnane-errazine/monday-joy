@@ -1,44 +1,37 @@
 import Link from "next/link";
-import QRCode from "qrcode";
-import { Shell } from "@/app/components/Shell";
-import { siteUrl } from "@/lib/site";
 
-export const dynamic = "force-dynamic";
+// The entry page, like a sign-in screen: the logo, then one row per space.
+const SPACES = [
+  { href: "/espace-client", who: "Espace client", what: "Suivi des interventions, devis et factures. Réservé aux clients." },
+  { href: "/technicien", who: "Espace technicien", what: "Tournée du jour et rapports d'intervention." },
+  { href: "/bureau", who: "Back-office", what: "Interventions, devis, factures et relances." },
+];
 
-export default async function Home() {
-  const technicianUrl = `${await siteUrl()}/technicien`;
-  const qr = await QRCode.toString(technicianUrl, { type: "svg", margin: 0, color: { dark: "#0f1b2d", light: "#ffffff" } });
-
-  const seats = [
-    { href: "/technicien", who: "Technicien", what: "Ma tournée, les pièces à prendre, et le rapport dicté à la fin de la visite.", en: "Field technician: today's round, parts to load, spoken visit report" },
-    { href: "/planning", who: "Planning", what: "Les interventions classées selon le délai promis au contrat.", en: "Dispatch: jobs ordered by contract deadline" },
-    { href: "/bureau", who: "Bureau", what: "Les factures et devis préparés depuis les rapports, à valider.", en: "Office: invoice and quote drafts to approve" },
-    { href: "/suivi/PLAN-2026-0008", who: "Client", what: "La page que reçoit un client pour son ticket, par SMS ou par e-mail. Exemple : ticket 0008, code 1234.", en: "What a customer receives for their ticket: one link, a 4-digit code, no account" },
-  ];
-
+export default function Home() {
   return (
-    <Shell>
-      <main className="mx-auto w-full max-w-[920px] px-4 py-8 sm:px-8 sm:py-12">
-        <h1 className="text-[36px] font-bold leading-[1.08] sm:text-[48px]">Du premier appel à la facture, un seul outil.</h1>
-        <p className="mt-3 text-lg text-ink2">Brévane Froid &amp; Cuisine, Paris et Lyon. Qui êtes-vous ?</p>
-
-        <ul className="mt-7 grid gap-3 sm:grid-cols-2">
-          {seats.map((seat) => (
-            <li key={seat.who}>
-              <Link href={seat.href} className="card flex h-full flex-col gap-1 p-5 hover:border-ink">
-                <span className="font-display text-[26px] font-bold">{seat.who}</span>
-                <span className="text-[17px] leading-snug">{seat.what}</span>
-                <span className="text-sm text-mute" lang="en">{seat.en}</span>
+    <main className="flex min-h-screen items-center justify-center px-4 py-10">
+      <div className="flex w-full max-w-[440px] flex-col items-center gap-6">
+        <img src="/logo.png" alt="" width={88} height={88} className="h-[88px] w-[88px]" />
+        <div className="text-center">
+          <h1 className="text-[30px] font-bold leading-tight">Monday Joy</h1>
+          <p className="mt-1 text-[17px] font-semibold">Brévane Froid &amp; Cuisine</p>
+          <p className="mt-3 text-[17px] text-ink2">Choisissez votre espace</p>
+        </div>
+        <ul className="card w-full divide-y divide-line overflow-hidden">
+          {SPACES.map((space) => (
+            <li key={space.who}>
+              <Link href={space.href} className="flex items-center gap-4 px-5 py-4 hover:bg-[#f7f9fc]">
+                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <span className="text-[19px] font-bold">{space.who}</span>
+                  <span className="text-[15px] leading-snug text-ink2">{space.what}</span>
+                </span>
+                <span aria-hidden className="text-[22px] text-mute">›</span>
               </Link>
             </li>
           ))}
         </ul>
-
-        <div className="card mt-3 hidden items-center gap-5 p-5 sm:flex">
-          <div className="h-24 w-24 shrink-0" role="img" aria-label="QR code vers la vue technicien" dangerouslySetInnerHTML={{ __html: qr }} />
-          <p className="text-[17px] leading-snug">Ouvrir la vue technicien sur un téléphone.</p>
-        </div>
-      </main>
-    </Shell>
+        <p className="text-center text-[14px] text-mute">Dépannage et maintenance du froid commercial · Gennevilliers et Vénissieux</p>
+      </div>
+    </main>
   );
 }

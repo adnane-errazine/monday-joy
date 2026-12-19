@@ -4,6 +4,9 @@ import { asPlan, type Plan } from "./plans";
 // The export covers jobs planned for this week. It is the app's "this week".
 export const WEEK = ["2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-05"];
 
+// The exports stop on 1 December 2026: every delay (days late, days left to invoice) is counted from that day.
+export const TODAY = WEEK[0];
+
 export type Technician = { id: string; first_name: string; last_name: string; site: string; jobs: number };
 
 export type Job = {
@@ -18,6 +21,7 @@ export type Job = {
   expected_part: string | null;
   origin_visit_id: string | null;
   dispatch_note: string | null;
+  channel: string | null; // only on tickets created in the app; export tickets get it from their first visit
   customer: { id: string; name: string; address: string | null; postal_code: string | null; city: string | null; phone: string | null; chain: string | null; contact: string | null } | null;
   customer_name: string;
   machine: { id: string; type: string | null; brand: string | null; model: string | null; location: string | null; refrigerant: string | null; last_leak_check: string | null } | null;
@@ -72,12 +76,27 @@ export async function enrichJobs(rows: JobRow[]): Promise<Job[]> {
   });
 }
 
-export const JOB_COLUMNS = "id, planned_date, slot, site, type, priority, status, technician_id, expected_part, origin_visit_id, dispatch_note, customer_id, customer_name, equipment_id";
+export const JOB_COLUMNS = "id, planned_date, slot, site, type, priority, status, technician_id, expected_part, origin_visit_id, dispatch_note, customer_id, customer_name, equipment_id, channel";
 
 export async function jobsFor(technicianId: string, day: string): Promise<Job[]> {
   const { data, error } = await db().from("jobs").select(JOB_COLUMNS).eq("technician_id", technicianId).eq("planned_date", day).order("slot");
   fail(error);
   return enrichJobs((data ?? []) as JobRow[]);
+}
+
+// Every ticket: the planned week from the export, plus the tickets created in the app.
+export async function allJobs(): Promise<Job[]> {
+  const { data, error } = await db().from("jobs").select(JOB_COLUMNS).order("planned_date", { nullsFirst: true }).order("slot");
+  fail(error);
+  return enrichJobs((data ?? []) as JobRow[]);
+}
+
+export async function technicianNames(site?: string): Promise<Map<string, string>> {
+  let query = db().from("technicians").select("id, first_name, last_name, site");
+  if (site) query = query.eq("site", site);
+  const { data, error } = await query;
+  fail(error);
+  return new Map((data ?? []).map((p) => [p.id as string, `${p.first_name} ${p.last_name}`]));
 }
 
 export async function jobById(id: string): Promise<Job | null> {

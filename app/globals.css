@@ -17,9 +17,12 @@
   --color-cyan: #5be3ff;
   --color-lilac: #b9a6ff;
   --color-orange: #ff8a3d;
-  --font-sans: "Manrope Variable", system-ui, sans-serif;
-  --font-display: "Space Grotesk Variable", "Manrope Variable", system-ui, sans-serif;
+  --font-sans: "Inter Variable", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: "Inter Variable", system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
+  /* Inter reads best a step lighter than the old display font: bold is 600, extra bold 700. */
+  --font-weight-bold: 600;
+  --font-weight-extrabold: 700;
 }
 
 body {
@@ -30,7 +33,13 @@ body {
 
 h1, h2 {
   font-family: var(--font-display);
-  letter-spacing: -0.02em;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+/* Amounts and dates line up in lists and tables. */
+.tabular-nums, table, .chip {
+  font-variant-numeric: tabular-nums;
 }
 
 :focus-visible {

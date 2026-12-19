@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { acceptLeakCheck } from "@/app/actions";
 import { PickList } from "@/app/components/PickList";
 import { PlanBand } from "@/app/components/PlanBand";
 import { RememberTechnician } from "@/app/components/RememberTechnician";
@@ -6,9 +7,11 @@ import { Shell } from "@/app/components/Shell";
 import { StatusChip, TicketCard } from "@/app/components/Ticket";
 import { defaultTechnician, jobById, jobsFor, machineHistory, partsToTake, techniciansThisWeek, WEEK } from "@/lib/brevane";
 import { promise } from "@/lib/dispatch";
+import { leakChecksDue } from "@/lib/leakcheck";
+import { decided } from "@/lib/office";
 import { candidateParts, latestReport } from "@/lib/reports";
 import { customerDetails, detailsSentence, ticketNumber, ticketStates, ticketStatus } from "@/lib/tickets";
-import { JOB_TYPE, RESULT, euros, longDay, shortDay } from "@/lib/words";
+import { JOB_TYPE, RESULT, SITE, euros, longDay, shortDay } from "@/lib/words";
 import { ReportForm } from "./[jobId]/ReportForm";
 
 export const dynamic = "force-dynamic";
@@ -31,9 +34,11 @@ export default async function TechnicianPage({ searchParams }: { searchParams: P
   // On a phone, a visit is open only when it was tapped. On a wide screen one is always open.
   const tapped = jobs.find((j) => j.id === query.job);
   const job = tapped ?? jobs.find((j) => !states.get(j.id)?.reported) ?? jobs[0];
-  const [history, sent, catalogue, details] = job
-    ? await Promise.all([job.machine ? machineHistory(job.machine.id, 3) : [], latestReport(job.id), candidateParts(job.machine?.brand ?? null), customerDetails(job.id)])
-    : [[], null, [], null];
+  const [history, sent, catalogue, details, leak, offered] = job
+    ? await Promise.all([job.machine ? machineHistory(job.machine.id, 3) : [], latestReport(job.id), candidateParts(job.machine?.brand ?? null), customerDetails(job.id),
+        job.customer ? leakChecksDue(job.customer.id, job.site) : null, decided("leak_check_accepted")])
+    : [[], null, [], null, null, null];
+  const leakAccepted = job ? offered?.get(job.id) : undefined;
   const invoice = sent?.drafts.find((d) => d.kind === "invoice");
   const quote = sent?.drafts.find((d) => d.kind === "quote");
   const covered = Number(invoice?.rule_notes?.covered_ht ?? 0);
@@ -94,7 +99,15 @@ export default async function TechnicianPage({ searchParams }: { searchParams: P
               <PickList items={toTake} />
             </section>
           )}
-          <Link href={`/planning?site=${me.site}`} className="self-start text-[15px] text-ink2 underline">Changer de technicien</Link>
+          <form method="get" action="/technicien" className="flex flex-wrap items-end gap-2">
+            <label className="flex flex-col gap-1 text-[13px] font-extrabold text-mute">
+              Changer de technicien
+              <select name="tech" defaultValue={me.id} className="h-11 min-w-[220px] rounded-lg border border-line bg-white px-2.5 text-[15px] font-semibold text-ink">
+                {people.map((p) => <option key={p.id} value={p.id}>{p.first_name} {p.last_name} ({SITE[p.site] ?? p.site})</option>)}
+              </select>
+            </label>
+            <button className="btn btn-soft">Voir</button>
+          </form>
         </section>
 
         {/* 2. The visit in hand */}
@@ -103,7 +116,7 @@ export default async function TechnicianPage({ searchParams }: { searchParams: P
             <Link href={here(`jour=${day}`)} className="btn btn-soft self-start lg:hidden">Retour à mes visites</Link>
             <div>
               <p className="flex flex-wrap items-center gap-2">
-                <span className="text-[15px] font-extrabold text-mute">Ticket {ticketNumber(job.id)}</span>
+                <span className="text-[15px] font-extrabold text-mute">Intervention n° {ticketNumber(job.id)}</span>
                 <StatusChip status={ticketStatus(job.status, states.get(job.id))} />
                 {job.priority === "P1" && <span className="chip bg-orange">Urgent</span>}
               </p>
@@ -144,6 +157,32 @@ export default async function TechnicianPage({ searchParams }: { searchParams: P
               )}
             </div>
 
+            {leak && leak.machines.length > 0 && (
+              <section className="card flex flex-col gap-2 border-[#f3c9a5] bg-[#fff8f1] p-4 text-[17px] leading-snug">
+                <p className="text-[19px] font-extrabold">Contrôle d&apos;étanchéité à proposer</p>
+                <p>
+                  {leak.machines.length === 1 ? "Une machine de ce client doit" : `${leak.machines.length} machines de ce client doivent`} être contrôlée{leak.machines.length > 1 ? "s" : ""}. C&apos;est une obligation légale du client, hors contrat.
+                </p>
+                <ul className="text-[16px] text-ink2">
+                  {leak.machines.slice(0, 4).map((m) => (
+                    <li key={m.id}>{m.type ?? "Machine"}{m.location ? `, ${m.location}` : ""} : {m.refrigerant}, {String(m.tonnes).replace(".", ",")} t éq. CO2, dernier contrôle {m.last ? `le ${m.last.slice(8, 10)}/${m.last.slice(5, 7)}/${m.last.slice(0, 4)}` : "jamais"}</li>
+                  ))}
+                </ul>
+                {leakAccepted ? (
+                  <p className="font-extrabold text-ok">✓ Accepté par le client. Le contrôle sera ajouté à la facture.</p>
+                ) : (
+                  <form action={acceptLeakCheck} className="flex flex-wrap items-center gap-3">
+                    <input type="hidden" name="jobId" value={job.id} />
+                    <input type="hidden" name="technicianId" value={me.id} />
+                    <input type="hidden" name="machines" value={leak.machines.map((m) => m.id).join(",")} />
+                    <input type="hidden" name="amount" value={leak.price * leak.machines.length} />
+                    <button className="btn btn-primary">Le client accepte : {euros(leak.price * leak.machines.length)} HT</button>
+                    <span className="text-[15px] text-ink2">{euros(leak.price)} HT par machine</span>
+                  </form>
+                )}
+              </section>
+            )}
+
             {(history.length > 0 || job.dispatch_note) && (
               <details className="card p-4 text-[17px] leading-snug">
                 <summary className="cursor-pointer font-extrabold">Historique de l&apos;appareil</summary>
@@ -175,7 +214,7 @@ export default async function TechnicianPage({ searchParams }: { searchParams: P
                     {invoice && (
                       <li>
                         Facture : <strong>{euros(Number(invoice.total_ttc))} TTC</strong>,
-                        {invoice.status === "draft" ? " à valider par le bureau." : invoice.status === "approved" ? " validée." : " refusée par le bureau."}
+                        {invoice.status === "draft" ? " en attente de validation." : invoice.status === "approved" ? " validée." : " refusée."}
                       </li>
                     )}
                     {covered > 0 && <li>Non facturé : {euros(covered)} HT ({job.type === "revisite" ? "visite de retour" : "contrat"}).</li>}

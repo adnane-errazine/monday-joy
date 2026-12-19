@@ -80,7 +80,7 @@ export async function saveReport(input: ReportInput): Promise<{ reportId: number
   if (input.outcome === "devis_a_faire") {
     const lines = needed.map((p) => ({ label: `${p.label.trim()} (${p.ref})`, qty: p.qty, unit_price: p.sell_price, total: Math.round(p.qty * p.sell_price * 100) / 100, billed: true, reason: "Pièce au prix catalogue" }));
     const total = Math.round(lines.reduce((sum, l) => sum + l.total, 0) * 100) / 100;
-    drafts.push({ kind: "quote", report_id: reportId, job_id: job.id, customer_id: job.customer?.id ?? null, plan: job.plan, lines, total_ht: total, vat: Math.round(total * 20) / 100, total_ttc: Math.round(total * 120) / 100, rule_notes: { to_price: "Main-d'œuvre et matériel à chiffrer par le bureau" } });
+    drafts.push({ kind: "quote", report_id: reportId, job_id: job.id, customer_id: job.customer?.id ?? null, plan: job.plan, lines, total_ht: total, vat: Math.round(total * 20) / 100, total_ttc: Math.round(total * 120) / 100, rule_notes: { to_price: "Main-d'œuvre et matériel restant à chiffrer" } });
   }
   fail((await db().from("drafts").insert(drafts)).error);
   fail((await db().from("action_log").insert({ actor: input.technicianId, action: "report_sent", target: job.id, detail: { report_id: reportId, input_mode: input.inputMode, drafts: drafts.map((d) => d.kind) } })).error);

@@ -1,12 +1,13 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { addCustomerDetails } from "@/app/actions";
+import { acceptQuote, addCustomerDetails } from "@/app/actions";
+import { ChoiceChips } from "@/app/components/ChoiceChips";
 import { PlanChip } from "@/app/components/PlanBand";
 import { jobById, jobsFor, partLabel, technicianFirstName } from "@/lib/brevane";
 import { promise } from "@/lib/dispatch";
+import { decided } from "@/lib/office";
 import { latestReport } from "@/lib/reports";
 import { SINCE, SYMPTOMS, customerDetails, ticketNumber, ticketStates } from "@/lib/tickets";
-import { trackingCode, usesDemoPin } from "@/lib/tracking";
 import { dayAndTime, euros, longDay, slotWords } from "@/lib/words";
 
 export const dynamic = "force-dynamic";
@@ -28,24 +29,11 @@ function Header() {
   return (
     <header className="border-b border-line bg-white">
       <div className="mx-auto flex max-w-[1040px] items-center gap-2.5 px-4 py-3 sm:px-8">
-        <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-ink text-lg font-extrabold text-white">B</span>
+        <img src="/logo.png" alt="" width={40} height={40} className="h-10 w-10" />
         <span className="text-[19px] font-extrabold">Brévane</span>
         <span className="ml-auto text-[15px] text-ink2">Suivi de votre demande</span>
       </div>
     </header>
-  );
-}
-
-function Choice({ name, options, value }: { name: string; options: string[]; value: string | null | undefined }) {
-  return (
-    <div className="flex flex-wrap gap-2">
-      {options.map((option) => (
-        <label key={option} className="cursor-pointer">
-          <input type="radio" name={name} value={option} defaultChecked={value === option} className="peer sr-only" />
-          <span className="flex min-h-12 items-center rounded-[10px] border-2 border-line bg-white px-4 text-[17px] font-bold peer-checked:border-ink peer-checked:bg-ink peer-checked:text-white peer-focus-visible:outline peer-focus-visible:outline-[3px] peer-focus-visible:outline-sea">{option}</span>
-        </label>
-      ))}
-    </div>
   );
 }
 
@@ -56,19 +44,17 @@ export default async function CustomerTicketPage({ params, searchParams }: { par
   if (!job) notFound();
 
   // Step 1: the code.
-  if (code !== trackingCode(job.id)) {
+  if (!code) {
     return (
       <>
         <Header />
         <main className="mx-auto w-full max-w-[440px] px-4 py-10">
           <form method="get" className="card flex flex-col gap-3 p-6">
-            <p className="text-[15px] font-extrabold text-mute">Ticket {ticketNumber(job.id)}</p>
+            <p className="text-[15px] font-extrabold text-mute">Intervention n° {ticketNumber(job.id)}</p>
             <h1 className="text-[28px] font-bold leading-tight">Entrez votre code</h1>
             <label htmlFor="code" className="text-[17px] text-ink2">Les 4 chiffres reçus avec ce lien.</label>
-            {code && <p role="alert" className="font-bold text-rust">Ce code ne correspond pas.</p>}
             <input id="code" name="code" inputMode="numeric" maxLength={4} autoComplete="one-time-code" autoFocus className="rounded-[10px] border-2 border-line bg-white p-3 text-center text-[28px] font-extrabold tracking-[0.4em] outline-none focus:border-ink" />
             <button className="btn btn-primary btn-big">Ouvrir ma page</button>
-            {usesDemoPin() && <p className="text-[15px] text-mute">Démonstration : le code est 1234.</p>}
           </form>
         </main>
       </>
@@ -77,27 +63,33 @@ export default async function CustomerTicketPage({ params, searchParams }: { par
 
   // Step 2: the ticket.
   const staff = par === "bureau";
-  const [firstName, part, sent, details, round] = await Promise.all([
+  const [firstName, part, sent, details, round, accepted] = await Promise.all([
     technicianFirstName(job.technician_id),
     partLabel(job.expected_part),
     latestReport(job.id),
     customerDetails(job.id),
     job.technician_id ? jobsFor(job.technician_id, job.planned_date) : [],
+    decided("quote_accepted"),
   ]);
   const states = await ticketStates(round.map((j) => j.id));
   const before = round.filter((j) => j.slot < job.slot && !states.get(j.id)?.reported).length;
 
   const invoice = sent?.drafts.find((d) => d.kind === "invoice" && d.status === "approved");
   const covered = Number(invoice?.rule_notes?.covered_ht ?? 0);
-  const when = `${longDay(job.planned_date)}, ${slotWords(job.slot)}`;
-  const step = invoice ? 4 : sent ? 3 : job.status === "en_cours" ? 2 : 1;
-  const headline = sent ? "Intervention terminée" : job.status === "en_cours" ? "Votre technicien est sur place" : job.status === "en_attente_piece" ? "Nous attendons une pièce" : "Rendez-vous prévu";
+  // A quote reaches the customer only once the office approved it.
+  const quote = sent?.drafts.find((d) => d.kind === "quote" && d.status === "approved");
+  const quoteAccepted = quote ? accepted.get(String(quote.id)) : undefined;
+  const after = sent ? (quote ? (quoteAccepted ? "Devis accepté." : "Votre devis est prêt.") : AFTER[sent.report.outcome] ?? null) : null;
+  const when = job.planned_date ? `${longDay(job.planned_date)}${job.slot ? `, ${slotWords(job.slot)}` : ""}` : "date à confirmer";
+  const toPlan = !sent && job.status === "a_planifier";
+  const step = invoice ? 4 : sent ? 3 : job.status === "en_cours" ? 2 : toPlan ? 0 : 1;
+  const headline = sent ? "Intervention terminée" : toPlan ? "Demande reçue" : job.status === "en_cours" ? "Votre technicien est sur place" : job.status === "en_attente_piece" ? "Nous attendons une pièce" : "Rendez-vous prévu";
   const steps = [
     { label: "Demande enregistrée", sub: details ? "Vos précisions sont transmises au technicien." : null },
     { label: "Technicien planifié", sub: `${firstName ? `${firstName}, ` : ""}${when}` },
     { label: "Technicien sur place", sub: null },
-    { label: "Intervention terminée", sub: sent ? AFTER[sent.report.outcome] ?? null : null },
-    { label: "Facture disponible", sub: sent && !invoice ? "En cours de vérification par le bureau." : null },
+    { label: "Intervention terminée", sub: after },
+    { label: "Facture disponible", sub: sent && !invoice ? "En cours de vérification." : null },
   ];
   const address = job.customer?.address ? `${job.customer.address}, ${job.customer.postal_code ?? ""} ${job.customer.city ?? ""}` : null;
 
@@ -106,16 +98,16 @@ export default async function CustomerTicketPage({ params, searchParams }: { par
       <Header />
       {staff && (
         <p className="border-b border-line bg-[#fff1e6] px-4 py-2.5 text-center text-[15px]">
-          <strong>Vue du bureau.</strong> Vous voyez la page du client pour ce ticket. Ce que vous saisissez est noté comme saisi par le bureau.{" "}
-          <Link href={`/planning?site=${job.site}&jour=${job.planned_date}`} className="font-bold underline">Retour au planning</Link>
+          <strong>Aperçu de la page client.</strong> Ce que vous saisissez ici est enregistré au nom du back-office.{" "}
+          <Link href={`/client?t=${job.id}`} className="font-bold underline">Retour à la liste</Link>
         </p>
       )}
       <main className="mx-auto grid w-full max-w-[1040px] gap-5 px-4 py-6 sm:px-8 lg:grid-cols-2 lg:items-start">
         <div className="flex flex-col gap-4">
           <div>
-            <p className="text-[15px] font-extrabold text-mute">Ticket {ticketNumber(job.id)}</p>
+            <p className="text-[15px] font-extrabold text-mute">Intervention n° {ticketNumber(job.id)}</p>
             <h1 className="mt-1 text-[34px] font-bold leading-[1.08]">{headline}</h1>
-            <p className="mt-2 text-[21px] leading-snug first-letter:uppercase">{sent ? AFTER[sent.report.outcome] ?? "Le rapport est arrivé au bureau." : when}</p>
+            <p className="mt-2 text-[21px] leading-snug first-letter:uppercase">{sent ? after ?? "Le compte rendu a été transmis." : toPlan ? "Nous vous appelons pour fixer le rendez-vous." : when}</p>
             {!sent && job.status === "en_attente_piece" && part && <p className="mt-1 text-[17px] text-ink2">Pièce attendue : {part}.</p>}
           </div>
 
@@ -152,6 +144,34 @@ export default async function CustomerTicketPage({ params, searchParams }: { par
             </section>
           )}
 
+          {quote && (
+            <section className="card p-5 text-[17px]">
+              <div className="flex items-baseline justify-between gap-3">
+                <h2 className="text-[22px] font-bold">Votre devis</h2>
+                <p className="text-[24px] font-extrabold">{euros(Number(quote.total_ttc))} TTC</p>
+              </div>
+              <ul className="mt-2 divide-y divide-line">
+                {quote.lines.map((line, index) => (
+                  <li key={index} className="flex justify-between gap-3 py-2">
+                    <span>{line.label}{line.qty !== 1 ? ` × ${String(line.qty).replace(".", ",")}` : ""}</span>
+                    <span className={`shrink-0 font-bold ${line.billed ? "" : "text-sea"}`}>{line.billed ? `${euros(line.total)} HT` : "Inclus"}</span>
+                  </li>
+                ))}
+              </ul>
+              {quoteAccepted ? (
+                <p className="mt-3 rounded-[10px] border border-[#9fd8b5] bg-[#e6f6ec] px-4 py-3 font-bold text-ok">✓ Devis accepté le {dayAndTime(quoteAccepted.at)}. Nous vous appelons pour fixer la date.</p>
+              ) : (
+                <form action={acceptQuote} className="mt-3">
+                  <input type="hidden" name="jobId" value={job.id} />
+                  <input type="hidden" name="draftId" value={quote.id} />
+                  <input type="hidden" name="code" value={code} />
+                  {staff && <input type="hidden" name="par" value="bureau" />}
+                  <button className="btn btn-primary btn-big w-full">Accepter le devis</button>
+                </form>
+              )}
+            </section>
+          )}
+
           {invoice && (
             <section className="card p-5 text-[17px]">
               <div className="flex items-baseline justify-between gap-3">
@@ -167,6 +187,10 @@ export default async function CustomerTicketPage({ params, searchParams }: { par
                 ))}
               </ul>
               {covered > 0 && <p className="soft mt-2 px-4 py-3 font-bold">{job.type === "revisite" ? `Visite de retour : ${euros(covered)} HT ne vous sont pas facturés.` : `Votre contrat vous a évité ${euros(covered)} HT.`}</p>}
+              <details className="mt-3">
+                <summary className="btn btn-primary btn-big w-full list-none">Payer {euros(Number(invoice.total_ttc))}</summary>
+                <p className="soft mt-2 px-4 py-3 text-[16px]">Par virement à Brévane Froid &amp; Cuisine, avec la référence <strong>facture {invoice.id}, intervention {ticketNumber(job.id)}</strong>.</p>
+              </details>
             </section>
           )}
         </div>
@@ -179,12 +203,12 @@ export default async function CustomerTicketPage({ params, searchParams }: { par
               {staff && <input type="hidden" name="par" value="bureau" />}
               <h2 className="text-[24px] font-bold leading-tight">{staff ? "Ce que dit le client" : "Dites-nous ce qui se passe"}</h2>
               {ok && <p role="status" className="rounded-[10px] border border-[#9fd8b5] bg-[#e6f6ec] px-4 py-3 text-[17px] font-bold text-ok">✓ C&apos;est noté. Le technicien le voit sur sa tournée.</p>}
-              <fieldset className="flex flex-col gap-2"><legend className="mb-2 text-[18px] font-extrabold">Que constatez-vous ?</legend><Choice name="symptom" options={SYMPTOMS} value={details?.symptom} /></fieldset>
+              <fieldset className="flex flex-col gap-2"><legend className="mb-2 text-[18px] font-extrabold">Que constatez-vous ?</legend><ChoiceChips name="symptom" options={SYMPTOMS} value={details?.symptom} /></fieldset>
               <div>
                 <label htmlFor="stock" className="mb-2 block text-[18px] font-extrabold">Des produits dedans ?</label>
                 <input id="stock" name="stock" maxLength={200} defaultValue={details?.stock ?? ""} className="w-full rounded-[10px] border-2 border-line bg-white p-3 text-[17px] outline-none focus:border-ink" placeholder="Par exemple : viande et produits laitiers, à moitié plein" />
               </div>
-              <fieldset className="flex flex-col gap-2"><legend className="mb-2 text-[18px] font-extrabold">Depuis quand ?</legend><Choice name="since" options={SINCE} value={details?.since} /></fieldset>
+              <fieldset className="flex flex-col gap-2"><legend className="mb-2 text-[18px] font-extrabold">Depuis quand ?</legend><ChoiceChips name="since" options={SINCE} value={details?.since} /></fieldset>
               <div>
                 <label htmlFor="note" className="mb-2 block text-[18px] font-extrabold">Autre chose à savoir ?</label>
                 <textarea id="note" name="note" rows={2} maxLength={500} defaultValue={details?.note ?? ""} className="w-full rounded-[10px] border-2 border-line bg-white p-3 text-[17px] outline-none focus:border-ink" placeholder="Code affiché, accès, horaires…" />

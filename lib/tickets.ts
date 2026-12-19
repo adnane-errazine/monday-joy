@@ -2,9 +2,10 @@ import { db } from "./db";
 
 // One ticket per customer request, from the call to the invoice.
 // Everyone looks at the same ticket: the planner, the technician, the office and the customer.
-export type TicketStatus = "planifie" | "attente_piece" | "en_cours" | "rapport_envoye" | "facture";
+export type TicketStatus = "a_planifier" | "planifie" | "attente_piece" | "en_cours" | "rapport_envoye" | "facture";
 
 export const TICKET: Record<TicketStatus, { label: string; bg: string; fg: string }> = {
+  a_planifier: { label: "À planifier", bg: "#fff1c9", fg: "#5c4400" },
   planifie: { label: "Planifié", bg: "#e6ebf2", fg: "#0f1b2d" },
   attente_piece: { label: "En attente de pièce", bg: "#ffe3cf", fg: "#7a3306" },
   en_cours: { label: "En cours", bg: "#d6e8ff", fg: "#0b3a7a" },
@@ -12,7 +13,7 @@ export const TICKET: Record<TicketStatus, { label: string; bg: string; fg: strin
   facture: { label: "Facturé", bg: "#d6f3e1", fg: "#0e5a32" },
 };
 
-export const TICKET_ORDER: TicketStatus[] = ["planifie", "attente_piece", "en_cours", "rapport_envoye", "facture"];
+export const TICKET_ORDER: TicketStatus[] = ["a_planifier", "planifie", "attente_piece", "en_cours", "rapport_envoye", "facture"];
 
 export type TicketState = { reported: boolean; invoiced: boolean };
 
@@ -21,6 +22,7 @@ export type TicketState = { reported: boolean; invoiced: boolean };
 export function ticketStatus(jobStatus: string, state?: TicketState): TicketStatus {
   if (state?.invoiced) return "facture";
   if (state?.reported) return "rapport_envoye";
+  if (jobStatus === "a_planifier") return "a_planifier";
   if (jobStatus === "en_cours") return "en_cours";
   if (jobStatus === "en_attente_piece") return "attente_piece";
   return "planifie";
@@ -39,6 +41,18 @@ export async function ticketStates(jobIds: string[]): Promise<Map<string, Ticket
   for (const d of invoices.data ?? []) states.set(d.job_id, { reported: true, invoiced: true });
   return states;
 }
+
+// The life of a ticket, and who moves it to the next step.
+export const STEPS: { label: string; owner: string }[] = [
+  { label: "Reçu", owner: "Accueil" },
+  { label: "À planifier", owner: "Planning" },
+  { label: "Planifié", owner: "Technicien" },
+  { label: "En cours", owner: "Technicien" },
+  { label: "Rapport envoyé", owner: "Facturation" },
+  { label: "Facturé", owner: "Recouvrement" },
+  { label: "Payé", owner: "" },
+];
+export const STEP_OF: Record<TicketStatus, number> = { a_planifier: 1, planifie: 2, attente_piece: 2, en_cours: 3, rapport_envoye: 4, facture: 5 };
 
 // "PLAN-2026-0064" -> "0064"
 export function ticketNumber(jobId: string): string {
