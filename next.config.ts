@@ -1,9 +1,7 @@
 import type { NextConfig } from "next";
 
+// Every page reads live data from the database, so nothing is cached or pre-rendered.
 const nextConfig: NextConfig = {
-  /* config options here */
-  cacheComponents: true,
-  partialPrefetching: true,
   turbopack: {
     rules: {
       "*.css": {

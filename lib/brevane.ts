@@ -1,0 +1,101 @@
+import { db } from "./db";
+import { asPlan, type Plan } from "./plans";
+
+// The export covers jobs planned for this week. It is the app's "this week".
+export const WEEK = ["2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-05"];
+
+export type Technician = { id: string; first_name: string; last_name: string; site: string; jobs: number };
+
+export type Job = {
+  id: string;
+  planned_date: string;
+  slot: string;
+  site: string;
+  type: string;
+  priority: string;
+  status: string;
+  technician_id: string | null;
+  expected_part: string | null;
+  origin_visit_id: string | null;
+  dispatch_note: string | null;
+  customer: { id: string; name: string; address: string | null; postal_code: string | null; city: string | null; phone: string | null; chain: string | null } | null;
+  customer_name: string;
+  machine: { id: string; type: string | null; brand: string | null; model: string | null; location: string | null; refrigerant: string | null; last_leak_check: string | null } | null;
+  plan: Plan | null;
+};
+
+function fail(error: { message: string } | null) {
+  if (error) throw new Error(error.message);
+}
+
+// Technicians who have at least one job this week, with how many.
+export async function techniciansThisWeek(): Promise<Technician[]> {
+  const { data: jobs, error } = await db().from("jobs").select("technician_id");
+  fail(error);
+  const count = new Map<string, number>();
+  for (const job of jobs ?? []) if (job.technician_id) count.set(job.technician_id, (count.get(job.technician_id) ?? 0) + 1);
+  const { data: people, error: e2 } = await db().from("technicians").select("id, first_name, last_name, site").in("id", [...count.keys()]);
+  fail(e2);
+  return (people ?? [])
+    .map((p) => ({ ...p, jobs: count.get(p.id) ?? 0 }))
+    .sort((a, b) => a.site.localeCompare(b.site) || a.last_name.localeCompare(b.last_name));
+}
+
+type JobRow = Omit<Job, "customer" | "machine" | "plan"> & { customer_id: string; equipment_id: string | null };
+
+// Attach the customer, the machine and the machine's active contract plan to each job.
+async function enrich(rows: JobRow[]): Promise<Job[]> {
+  const customerIds = [...new Set(rows.map((r) => r.customer_id))];
+  const machineIds = [...new Set(rows.map((r) => r.equipment_id).filter(Boolean))] as string[];
+  const [customers, machines] = await Promise.all([
+    db().from("customers").select("id, name, address, postal_code, city, phone, chain").in("id", customerIds),
+    db().from("equipment").select("id, type, brand, model, location, refrigerant, last_leak_check, contract_id").in("id", machineIds),
+  ]);
+  fail(customers.error);
+  fail(machines.error);
+  const contractIds = [...new Set((machines.data ?? []).map((m) => m.contract_id).filter(Boolean))] as string[];
+  const contracts = await db().from("contracts").select("id, plan, status").in("id", contractIds);
+  fail(contracts.error);
+
+  const customerById = new Map((customers.data ?? []).map((c) => [c.id, c]));
+  const machineById = new Map((machines.data ?? []).map((m) => [m.id, m]));
+  const activePlan = new Map((contracts.data ?? []).filter((c) => c.status === "actif").map((c) => [c.id, asPlan(c.plan)]));
+
+  return rows.map((row) => {
+    const machine = row.equipment_id ? machineById.get(row.equipment_id) ?? null : null;
+    return {
+      ...row,
+      customer: customerById.get(row.customer_id) ?? null,
+      machine,
+      plan: machine?.contract_id ? activePlan.get(machine.contract_id) ?? null : null,
+    };
+  });
+}
+
+const JOB_COLUMNS = "id, planned_date, slot, site, type, priority, status, technician_id, expected_part, origin_visit_id, dispatch_note, customer_id, customer_name, equipment_id";
+
+export async function jobsFor(technicianId: string, day: string): Promise<Job[]> {
+  const { data, error } = await db().from("jobs").select(JOB_COLUMNS).eq("technician_id", technicianId).eq("planned_date", day).order("slot");
+  fail(error);
+  return enrich((data ?? []) as JobRow[]);
+}
+
+export async function jobById(id: string): Promise<Job | null> {
+  const { data, error } = await db().from("jobs").select(JOB_COLUMNS).eq("id", id).maybeSingle();
+  fail(error);
+  return data ? (await enrich([data as JobRow]))[0] : null;
+}
+
+export type PastVisit = { id: string; visit_date: string | null; type: string | null; result: string | null; notes: string | null; symptom: string | null };
+
+// What happened on this machine before: the last visits, newest first.
+export async function machineHistory(machineId: string, limit = 4): Promise<PastVisit[]> {
+  const { data, error } = await db()
+    .from("visits")
+    .select("id, visit_date, type, result, notes, symptom")
+    .eq("equipment_id", machineId)
+    .order("visit_date", { ascending: false })
+    .limit(limit);
+  fail(error);
+  return data ?? [];
+}
