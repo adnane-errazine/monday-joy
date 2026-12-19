@@ -41,10 +41,10 @@ export async function techniciansThisWeek(): Promise<Technician[]> {
     .sort((a, b) => a.site.localeCompare(b.site) || a.last_name.localeCompare(b.last_name));
 }
 
-type JobRow = Omit<Job, "customer" | "machine" | "plan"> & { customer_id: string; equipment_id: string | null };
+export type JobRow = Omit<Job, "customer" | "machine" | "plan"> & { customer_id: string; equipment_id: string | null };
 
 // Attach the customer, the machine and the machine's active contract plan to each job.
-async function enrich(rows: JobRow[]): Promise<Job[]> {
+export async function enrichJobs(rows: JobRow[]): Promise<Job[]> {
   const customerIds = [...new Set(rows.map((r) => r.customer_id))];
   const machineIds = [...new Set(rows.map((r) => r.equipment_id).filter(Boolean))] as string[];
   const [customers, machines] = await Promise.all([
@@ -72,18 +72,18 @@ async function enrich(rows: JobRow[]): Promise<Job[]> {
   });
 }
 
-const JOB_COLUMNS = "id, planned_date, slot, site, type, priority, status, technician_id, expected_part, origin_visit_id, dispatch_note, customer_id, customer_name, equipment_id";
+export const JOB_COLUMNS = "id, planned_date, slot, site, type, priority, status, technician_id, expected_part, origin_visit_id, dispatch_note, customer_id, customer_name, equipment_id";
 
 export async function jobsFor(technicianId: string, day: string): Promise<Job[]> {
   const { data, error } = await db().from("jobs").select(JOB_COLUMNS).eq("technician_id", technicianId).eq("planned_date", day).order("slot");
   fail(error);
-  return enrich((data ?? []) as JobRow[]);
+  return enrichJobs((data ?? []) as JobRow[]);
 }
 
 export async function jobById(id: string): Promise<Job | null> {
   const { data, error } = await db().from("jobs").select(JOB_COLUMNS).eq("id", id).maybeSingle();
   fail(error);
-  return data ? (await enrich([data as JobRow]))[0] : null;
+  return data ? (await enrichJobs([data as JobRow]))[0] : null;
 }
 
 export type PastVisit = { id: string; visit_date: string | null; type: string | null; result: string | null; notes: string | null; symptom: string | null };

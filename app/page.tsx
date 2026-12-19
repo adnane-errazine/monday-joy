@@ -3,7 +3,7 @@ import Link from "next/link";
 const ROLES = [
   { href: "/technicien", ready: true, who: "Technicien", what: "Ma tournée du jour, et le compte rendu dicté à la fin de chaque intervention.", en: "Field technician: today's jobs, spoken visit report" },
   { href: "/bureau", ready: true, who: "Bureau", what: "Les factures et devis préparés, à vérifier et à valider.", en: "Office: invoice and quote drafts to approve" },
-  { href: "/planning", ready: false, who: "Planning", what: "Les interventions classées selon le délai promis au contrat.", en: "Dispatch: jobs ordered by contract deadline" },
+  { href: "/planning", ready: true, who: "Planning", what: "Les interventions classées selon le délai promis au contrat.", en: "Dispatch: jobs ordered by contract deadline" },
 ];
 
 export default function Home() {
